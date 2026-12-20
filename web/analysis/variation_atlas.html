@@ -8,13 +8,13 @@
 <section><small>01 / Траектории запястий</small><div class="line"><h2 id="heading"></h2><div id="scores"></div></div><div class="grid"><div><b>В кадре</b><div id="raw"></div></div><div><b>Относительно плеч</b><div id="body"></div></div></div>
 <div id="legend"></div><div class="sub">Круг — начало, квадрат — конец. Сплошная и пунктирная линии различают слоты детектора в записях с двумя кистями. Чёрная отметка — середина плеч. Оси направлены вправо и вниз.</div></section>
 <section><div class="line"><small>02 / Движение кистей</small><select id="mode" aria-label="Выравнивание"><option value="dtw">По фазам · DTW</option><option value="body">По доле длительности</option><option value="raw">В кадре · по доле длительности</option></select></div>
-<h2>Синхронный просмотр</h2><div id="motion"></div><div class="tools"><button id="play">▶ Смотреть</button><input type="range" min="0" max="23" value="10" id="seek" aria-label="Фаза"><output id="frame"></output></div>
+<h2>Синхронный просмотр</h2><div class="tools"><select id="candidates" aria-label="Кандидаты в кластеры"></select></div><p class="sub" id="screen"></p><div id="motion"></div><div class="tools"><button id="play">▶ Смотреть</button><input type="range" min="0" max="23" value="10" id="seek" aria-label="Фаза"><output id="frame"></output></div>
 <p class="sub" id="sync"></p><div class="tools"><label><input id="hot" type="checkbox" checked> Отмечать наиболее изменчивые точки</label></div></section>
 <div class="grid"><section><small>03 / Матрица расстояний</small><h2>Насколько похожи записи</h2><div id="heat"></div><div id="pair" aria-live="polite"></div><p class="sub">Чем темнее клетка, тем больше расстояние DTW. Белые границы разделяют ID. Нажми на клетку для сравнения пары.</p></section>
 <section><small>04 / Карта суставов</small><h2>Где различия сильнее</h2><div id="joints"></div><div id="jointkey"></div><p class="sub">Медиана по парам разных ID после DTW. Кисти приведены к запястью и размеру ладони. Запястье — точка отсчёта. Схема условная, ориентация слота не указывает анатомическую сторону.</p></section></div>
 <section><small>05 / Сравнение классов</small><h2>Где разница между ID больше всего</h2><p>Ранжирование по разности медиан DTW между людьми и внутри одного ID. Выбери метку для просмотра движений.</p><div id="labels"></div><div id="rank"></div></section>
 <section><div class="line"><small>06 / Сопоставление с валидацией</small><select id="model" aria-label="Модель"></select></div><h2>Вариативность и ошибки модели</h2><p id="rho"></p><div id="chart"></div><div id="point" aria-live="polite"></div><p class="sub">По горизонтали — разность расстояний на train. По вертикали — доля ошибок top-1 на validation по всем записям метки. Каждая точка — одна метка. Нажми для деталей. Разбиение обеих осей соответствует выбранной модели.</p></section>
-<details><summary>Методика и ограничения</summary><p>Одна кисть — основной слот виден с опорой по плечам ≥85% кадров, второй ≤10%. Две — оба одновременно ≥85%. Для каждого используемого слота ≥8 наблюдений, внутренние пропуски до двух кадров, размер ладони ≥0,03 ширины плеч. Нужны ≥3 ID и хотя бы два с повторами. Четыре метки прошли оба фильтра на разных клипах.</p>
+<section id="sensitivity"></section><details><summary>Методика и ограничения</summary><p>Одна кисть — основной слот виден с опорой по плечам ≥85% кадров, второй ≤10%. Две — оба одновременно ≥85%. Для каждого используемого слота ≥8 наблюдений, внутренние пропуски до двух кадров, размер ладони ≥0,03 ширины плеч. Нужны ≥3 ID и хотя бы два с повторами. Четыре метки прошли оба фильтра на разных клипах.</p>
 <p>На общем интервале наблюдения берём 24 позиции с линейной интерполяцией. Сравниваем смещение запястья в единицах ширины плеч и среднеквадратическое отклонение остальных точек в единицах длины ладони. Усредняем по кистям. Сумму минимизирует единый симметричный DTW с полосой ±4 позиции. Одна шкала времени сохраняет синхронность кистей. Межкистевой зазор измеряется отдельно. Нет отражений и перестановок слотов.</p>
 <p>Для ID с повторами берём медиану по внутренним парам и медиану по другим ID из медиан пар. Далее берём медиану по таким ID. Положение камеры, смена слотов, выбор руки, ошибки детектора и анатомия могут влиять на результат. Различия не доказывают наличие диалектов. Мало примеров на класс, анализ разведочный.</p></details></main>
 <script>
@@ -29,6 +29,9 @@ let g,groups,timer,box,names,peak;
 function options(id,list){$(id).replaceChildren(...list.map((s,i)=>new Option(s,i)))}
 function choose(label){
  groups=data.groups.filter(r=>r.hands==+$('kind').value).sort((a,b)=>a.label.localeCompare(b.label,'ru'));
+ const candidates=groups.filter(r=>r.cluster).sort((a,b)=>a.cluster.flags.length-b.cluster.flags.length);
+ options('candidates',['Кандидаты · '+candidates.length,...candidates.map(r=>r.label+(r.cluster.flags.length?' · есть совпадение':''))]);
+ $('candidates').onchange=()=>{let r=candidates[+$('candidates').value-1];if(r)choose(r.label)};
  options('label',groups.map(r=>r.label));$('label').selectedIndex=Math.max(0,groups.findIndex(r=>r.label===label));draw()
 }
 function coord(key,w,h,pad){
@@ -60,7 +63,7 @@ function animate(){
  s+=skeleton(p,c,k===1)+p.map((v,l)=>circle(...v,l===0?3:1.7,c)).join('');
  if($('hot').checked)g.joints[k].forEach((v,l)=>{if(v>=peak*.85)s+=circle(...p[l],4,'none','stroke="#e75a24" stroke-width="1.6"')})
  }
- return '<div class="tile"><b style="color:'+c+'">'+names[i]+'</b> · '+g.frames[i]+' кадр. '+svg(260,182,s)+'</div>'}).join('');
+ return '<div class="tile"><b style="color:'+c+'">'+names[i]+'</b>'+(g.cluster?' · группа '+(g.cluster.groups[i]+1)+(g.cluster.medoids.includes(i)?' ★':''):'')+' · '+g.frames[i]+' кадр. '+svg(260,182,s)+'</div>'}).join('');
  $('sync').textContent=(key==='dtw'?'Опорная запись '+names[g.ref]+'. Обе кисти выровнены совместно. ':'Равномерная шкала для каждого клипа. ')+'Показаны 24 фазы. Кольца отмечают точки с отклонением ≥85% максимума на карте.';
 }
 function heat(){
@@ -92,6 +95,12 @@ function scatter(){
 }
 function draw(){
  g=groups[+$('label').value];names=g.users.map((v,i)=>String.fromCharCode(65+v)+(1+i-g.users.indexOf(v)));
+ const c=g.cluster;
+ $('screen').textContent=c?'Силуэт '+fmt(c.silhouette)+' · ID в обеих группах '+c.shared+' · ★ центральная запись группы. '+(c.flags.length?'С разбиением совпадает признак «'+c.flags.join('», «')+'».':'Проверенные признаки не повторили разбиение полностью.')+' Это группы записей, лингвистическая интерпретация требует проверки.':'Для этой метки нет отобранного кандидата. Для сравнения выбери запись из списка кандидатов.';
+ if(data.sensitivity){
+ const rows=data.sensitivity[g.hands-1];
+ $('sensitivity').innerHTML='<small>07 / Устойчивость · v2</small><h2>Влияние порогов видимости</h2><p class="sub">Отношение медиан между ID и внутри ID. Интервалы получены из 10 000 повторов по классам при наблюдаемых исполнителях. Пороги — минимум видимости и, для одной кисти, максимум для второй.</p>'+rows.map(r=>'<div class="line" style="border-top:1px solid #cedbd6;padding:8px 0"><b>'+r.primary+'%'+(g.hands===1?' / '+r.secondary+'%':'')+'</b><span>'+r.classes+' кл.</span><span>'+fmt(r.estimate[2])+'× · 95% ДИ ['+fmt(r.ci[0][2])+'; '+fmt(r.ci[1][2])+']</span></div>').join('')
+ }
  $('heading').textContent=g.label;$('count').textContent=g.n+' записей · '+g.people+' ID';
  $('scores').textContent='DTW внутри ID '+fmt(g.dtw[0])+'  /  между ID '+fmt(g.dtw[1]);
  $('legend').innerHTML=[...new Set(g.users)].map(i=>'<span class="chip" style="border-color:'+colors[i]+'">'+String.fromCharCode(65+i)+' × '+g.users.filter(v=>v===i).length+'</span>').join('');

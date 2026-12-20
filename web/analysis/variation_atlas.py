@@ -10,7 +10,7 @@ T=24
 ROOT=DATA/'variation-atlas'
 
 
-def extract(p):
+def extract(p, visibility=.85, secondary=.10):
     rows=json.loads((p/'train.json').read_bytes())
     ratios=json.loads((p/'train_aspects.json').read_bytes())
     x=np.load(p/'train.npy',mmap_mode='r')
@@ -23,8 +23,8 @@ def extract(p):
         z=x[a:b]
         v=z[:,222:224].astype(bool)
         j=int(v.sum(0).argmax())
-        if v.all(1).mean()>=.85: slots=[0,1]
-        elif v[:,j].mean()>=.85 and v[:,1-j].mean()<=.1: slots=[j]
+        if v.all(1).mean()>=visibility: slots=[0,1]
+        elif v[:,j].mean()>=visibility and v[:,1-j].mean()<=secondary: slots=[j]
         else: continue
         orig=z[:,:210]*std[:210]+mean[:210]
         body=orig[:,126:].reshape(-1,2,21,2)
@@ -169,6 +169,15 @@ def main():
 
 
 def render(payload):
+    extra=ROOT/'robustness'
+    if (extra/'screened.json').exists():
+        data=json.loads(payload)
+        by_key={(r['hands'],r['label']):r for r in json.loads((extra/'screened.json').read_bytes())}
+        for r in data['groups']:
+            c=by_key.get((r['hands'],r['label']))
+            if c and c['clips']==r['clips']:r['cluster']=c
+        data['sensitivity']=[json.loads((extra/f'ci-{k}.json').read_bytes()) for k in (1,2)]
+        payload=json.dumps(data,ensure_ascii=False,separators=(',',':'))
     template=Path(__file__).with_name('variation_atlas.html').read_text(encoding='utf8')
     (ROOT/'index.html').write_text(template.replace('/*DATA*/null',payload.replace('<',r'\u003c')),encoding='utf8')
 
