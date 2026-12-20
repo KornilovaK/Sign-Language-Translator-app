@@ -1,5 +1,7 @@
 """Train and select on validation only."""
 import argparse
+import platform
+import numpy as np
 from collections import Counter
 import json
 import time
@@ -7,7 +9,7 @@ import torch
 from torch.utils.data import DataLoader, Subset, WeightedRandomSampler
 from torch.utils.tensorboard import SummaryWriter
 from architectures.slovo_models import MODELS
-from training.variants import build_model
+from training.variants import build_model, AUGMENTATION
 from training.slovo_runtime import Sequences, collate, config, epoch, log
 from preprocessing.slovo_data import DATA
 
@@ -49,7 +51,9 @@ def main():
     parser.add_argument('--weight-decay',type=float,default=.001)
     parser.add_argument('--cosine',action='store_true')
     parser.add_argument('--warmup',type=int,default=0)
+    parser.add_argument('--relations',action='store_true',help='Add hand-hand and hand-nose distances to geometry')
     args=parser.parse_args()
+    if args.relations and not args.geometry: parser.error('--relations requires --geometry')
     if args.dynamic and args.no_aug: parser.error('dynamic needs augmentation')
     if not 0<=args.warmup<args.epochs or not 0<=args.smoothing<1 or args.weight_decay<0: parser.error('invalid regularization')
     if args.dropout is not None and not 0<=args.dropout<1: parser.error('invalid dropout')
@@ -60,6 +64,9 @@ def main():
     cfg,digest=config()
     labels=cfg['labels']
     train=Sequences('train',not args.no_aug,args.dynamic,args.seed)
+    source=train
+    args.augmentation=AUGMENTATION if not args.no_aug else 'none'
+    args.aspect_digest=getattr(train,'aspect_digest',None)
     val=Sequences('val')
     counts=torch.bincount(torch.tensor([r['target'] for r in train.rows]),minlength=len(labels))
     weights=counts.float().rsqrt().to(args.device)
@@ -70,15 +77,22 @@ def main():
     path=DATA/'runs'/args.run
     path.mkdir(parents=True,exist_ok=False)
     (path/'settings.json').write_text(json.dumps(vars(args),indent=2))
-    model=build_model(args.model,len(labels),args.geometry,args.dropout).to(args.device)
+    model=build_model(args.model,len(labels),args.geometry,args.dropout,args.relations).to(args.device)
+    env=dict(python=platform.python_version(),os=platform.platform(),torch=torch.__version__,
+             numpy=np.__version__,cuda=torch.version.cuda,cudnn=torch.backends.cudnn.version(),
+             device=torch.cuda.get_device_name() if args.device.startswith('cuda') else 'cpu',
+             parameters=sum(p.numel() for p in model.parameters()),data_sha256=digest)
+    (path/'environment.json').write_text(json.dumps(env,indent=2),encoding='utf8')
     opt=torch.optim.AdamW(model.parameters(),lr=args.lr,weight_decay=args.weight_decay)
     sampler=signer_sampler(train,args.alpha,args.seed)
-    train_loader=DataLoader(train,args.batch,shuffle=sampler is None,sampler=sampler,collate_fn=collate)
+    train_loader=DataLoader(train,args.batch,shuffle=sampler is None,sampler=sampler,collate_fn=collate,
+                            generator=torch.Generator().manual_seed(args.seed))
     val_loader=DataLoader(val,args.batch,collate_fn=collate)
     print(path,len(train),len(val),len(labels),args,flush=True)
     best,wait=-1,0
     with SummaryWriter(str(path)) as writer:
         for step in range(1,2 if args.smoke else args.epochs+1):
+            source.set_epoch(step-1)
             if step<=args.warmup:
                 opt.param_groups[0]['lr']=args.lr*step/args.warmup
             elif args.cosine:
@@ -96,7 +110,7 @@ def main():
             with (path/'history.jsonl').open('a',encoding='utf-8') as history:
                 print(json.dumps(dict(epoch=step,train=tr,val=v)),file=history)
             score=v['macro_f1']
-            state=dict(geometry=args.geometry,alpha=args.alpha,model_name=args.model,model=model.state_dict(),labels=labels,weights=weights,epoch=step,
+            state=dict(relations=args.relations,geometry=args.geometry,alpha=args.alpha,model_name=args.model,model=model.state_dict(),labels=labels,weights=weights,epoch=step,
                        digest=digest,smoke=args.smoke,macro_f1=float(score))
             temp=path/'temp.pt'
             torch.save(state,temp)

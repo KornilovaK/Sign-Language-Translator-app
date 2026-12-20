@@ -17,6 +17,9 @@ JOBS = [
     for suffix, flags in (("", ()), ("_dynamic", ("--dynamic",)),
                           ("_geometry", ("--geometry",)),
                           ("_both", ("--dynamic", "--geometry")))
+] + [
+    (model, 0.5, f"{model}_v2_a05_relations", ("--dynamic", "--geometry", "--relations"))
+    for model in ("tcn", "stgcn")
 ] + [(model, 0, f"{model}_v2_a0", ()) for model in ("tcn", "stgcn", "cnn")]
 JOBS.append(("cnn", 0.5, "cnn_v2_a05", ()))
 
@@ -38,13 +41,16 @@ def save(path, data):
 
 
 def queue(runs, smoke, digest):
+    from training.variants import AUGMENTATION
+    aspect_digest = hashlib.sha256((DATA / "prepared/train_aspects.json").read_bytes()).hexdigest()
     device = "cpu" if smoke else "cuda"
     summary = {}
     failed = []
     for i, (model, alpha, name, flags) in enumerate(JOBS, 1):
-        settings = dict(model=model, alpha=alpha, device=device, seed=20261220,
+        settings = dict(augmentation=AUGMENTATION, aspect_digest=aspect_digest, model=model, alpha=alpha, device=device, seed=20261220,
                         batch=32, lr=0.001, epochs=40, smoke=smoke, no_aug=False,
-                        dynamic="--dynamic" in flags, geometry="--geometry" in flags)
+                        dynamic="--dynamic" in flags, geometry="--geometry" in flags,
+                        relations="--relations" in flags)
         attempt = 1
         path = runs / name
         while path.exists():
@@ -53,7 +59,7 @@ def queue(runs, smoke, digest):
                                         ("best.pt", "last.pt", "best_val.json", "settings.json")):
                 record = json.loads(marker.read_bytes())
                 args = json.loads((path / "settings.json").read_bytes())
-                if record["digest"] == digest and all(args.get(k, False if k in ("dynamic", "geometry") else None) == v for k,v in settings.items()):
+                if record["digest"] == digest and all(args.get(k, False if k in ("dynamic", "geometry", "relations") else None) == v for k,v in settings.items()):
                     print("Already complete:", path.name, flush=True)
                     summary[name] = dict(status="done", directory=path.name, **record)
                     break

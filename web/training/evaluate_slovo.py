@@ -23,7 +23,7 @@ def main():
     part='val' if args.check_val else 'test'
     ds=Sequences(part)
     if state['smoke']: ds=Subset(ds,range(64))
-    model=build_model(state.get('model_name','cnn'),len(state['labels']),state.get('geometry',False)).to(args.device)
+    model=build_model(state.get('model_name','cnn'),len(state['labels']),state.get('geometry',False),relations=state.get('relations',False)).to(args.device)
     model.load_state_dict(state['model'])
     metrics,details=epoch(model,DataLoader(ds,32,collate_fn=collate),state['labels'],args.device,state['weights'])
     tag='val_replay' if args.check_val else 'test'

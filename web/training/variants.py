@@ -5,7 +5,10 @@ from torch import nn
 from torch.nn import functional as F
 
 
-def augment(x, mean, std, rng):
+AUGMENTATION = "paired-clip-v1"
+
+
+def augment(x, mean, std, rng, aspect):
     # Restore pre-standardization units. Only absolute hand coordinates
     # change under common translation/zoom; body-relative coordinates cancel.
     z=x.numpy().copy()
@@ -13,13 +16,14 @@ def augment(x, mean, std, rng):
     h=(z[:,:126]*std[:126]+mean[:126]).reshape(-1,2,21,3)
     if rng.random()<0.8 and mask.any():
         scale=rng.uniform(.94,1.06)
-        # x is aspect corrected. Use image height
-        # as displacement, without inferring an unknown frame width.
-        center=h[mask][...,:2].mean(axis=(0,1))
-        shift=rng.uniform(-.035,.035,2)
+        # x,y are measured in units of image height. Both hands move together.
+        bounds=np.array([aspect,1.0])
+        center=bounds/2
+        shift=rng.uniform(-.04,.04,2)*bounds
         h[...,:2]=(h[...,:2]-center)*scale+center+shift
         h[...,2]*=scale
-        if h[mask][...,1].min()>=0 and h[mask][...,1].max()<=1 and h[mask][...,0].min()>=0:
+        observed=h[mask][...,:2]
+        if (observed>=0).all() and (observed<=bounds).all():
             z[:,:126]=(h.reshape(len(z),126)-mean[:126])/std[:126]
             z[:,:126].reshape(-1,2,63)[~mask]=0
     if rng.random()<.8:
@@ -30,7 +34,7 @@ def augment(x, mean, std, rng):
 
 class Geometry(nn.Module):
     """Residual projection preserves input layout, masks and missing slots."""
-    def __init__(self, model, mean, std):
+    def __init__(self, model, mean, std, relations=False):
         super().__init__()
         self.model=model
         self.register_buffer('mean',torch.as_tensor(mean[:126],dtype=torch.float32))
@@ -39,7 +43,28 @@ class Geometry(nn.Module):
         # 63 frame differences and 63 second differences, per hand.
         self.project=nn.Linear(174,63,bias=False)
         nn.init.zeros_(self.project.weight)
+        self.relations = relations
+        if relations:
+            self.register_buffer("body_mean", torch.as_tensor(mean[126:212], dtype=torch.float32))
+            self.register_buffer("body_std", torch.as_tensor(std[126:212], dtype=torch.float32))
+            self.register_buffer("anchors", torch.tensor([0, 4, 8, 12, 16, 20]))
+            self.context = nn.Linear(44, 63, bias=False)
+            nn.init.zeros_(self.context.weight)
         self.register_buffer('tip_pairs',torch.triu_indices(5,5,1))
+
+    def distances(self, x, valid):
+        # Recover shoulder-width units before computing planar distances.
+        coords = x[..., 126:212] * self.body_std + self.body_mean
+        points = coords[..., :84].reshape(*valid.shape, 21, 2).index_select(-2, self.anchors)
+        nose = coords[..., None, None, 84:86]
+        anchored = valid & x[..., 222:224].bool() & x[..., 224:225].bool()
+        paired = anchored & anchored.flip(-1)
+        to_nose = (points - nose).norm(dim=-1).masked_fill(~anchored[..., None], 0)
+        other = points.flip(2)
+        between = (points.unsqueeze(-2) - other.unsqueeze(-3)).norm(dim=-1).flatten(-2)
+        between = between.masked_fill(~paired[..., None], 0)
+        return torch.cat((to_nose, between, anchored[..., None].float(),
+                          paired[..., None].float()), dim=-1)
 
     def forward(self,x,lengths):
         b,t,_=x.shape
@@ -65,10 +90,12 @@ class Geometry(nn.Module):
         features=torch.cat([bones.norm(dim=-1).flatten(-2),angles.flatten(-2),dist,normal,
                             (v/scale).flatten(-2),(acc/scale).flatten(-2)],-1)
         residual=self.project(features.clamp(-10,10)).masked_fill(~valid[...,None],0)
+        if self.relations:
+            residual = residual + self.context(self.distances(x, valid).clamp_max(10))
         return self.model(torch.cat([x[...,:126]+residual.flatten(-2),x[...,126:]],-1),lengths)
 
 
-def build_model(name,classes,geometry=False,dropout=None):
+def build_model(name,classes,geometry=False,dropout=None,relations=False):
     from architectures.slovo_models import MODELS
     from preprocessing.slovo_data import OUT
     model=MODELS[name](classes)
@@ -78,5 +105,5 @@ def build_model(name,classes,geometry=False,dropout=None):
                 layer.p=dropout
     if geometry:
         with np.load(OUT/'stats.npz') as stats:
-            model=Geometry(model,stats['mean'],stats['std'])
+            model=Geometry(model,stats['mean'],stats['std'],relations)
     return model

@@ -21,7 +21,7 @@ def replay(run):
     cfg, digest = config()
     labels = cfg['labels']
     assert digest == state['digest'] and labels == state['labels'] and not state['smoke']
-    model = build_model(state.get('model_name','cnn'),len(labels),state.get('geometry',False))
+    model = build_model(state.get('model_name','cnn'),len(labels),state.get('geometry',False),relations=state.get('relations',False))
     model.load_state_dict(state['model'])
     model.eval()
     ds = Sequences('val')
