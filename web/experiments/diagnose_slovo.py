@@ -64,7 +64,7 @@ def window(data,mask,mode,swap=False):
     return x.reshape(1,20,126).astype(np.float32)
 
 def report():
-    model=Interpreter(model_path=str(ROOT.parent/'hands/src/main/ml/model.tflite'))
+    model=Interpreter(model_path=str(ROOT.parent/'android/hands/src/main/ml/model.tflite'))
     model.allocate_tensors(); inp=model.get_input_details()[0]['index'];out=model.get_output_details()[0]['index']
     ids=[0,2,12,1];lab=['я','ты','вы','школа']; results=[]
     # Identical videos for every comparison (>=20 frames detected both ways).

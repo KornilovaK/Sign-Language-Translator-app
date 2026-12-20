@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = ROOT.parent / "hands/src/main/ml/model.tflite"
+MODEL = ROOT.parent / "android/hands/src/main/ml/model.tflite"
 LANDMARKER = ROOT / "models/hand_landmarker.task"
 EASY_MODEL = ROOT / "models/easy_sign_S3D.onnx"
 EASY_LABELS = ROOT / "models/easy_sign_labels.txt"

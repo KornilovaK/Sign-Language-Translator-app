@@ -9,12 +9,12 @@ from experiments.trainable_model import ROOT, load_dequantized
 
 torch.set_num_threads(2)
 model = load_dequantized().eval()
-lite = Interpreter(model_path=str(ROOT.parent / 'hands/src/main/ml/model.tflite'))
+lite = Interpreter(model_path=str(ROOT.parent / 'android/hands/src/main/ml/model.tflite'))
 lite.allocate_tensors()
 
 inputs = [np.random.default_rng(i).normal(0, 0.1, (1, 20, 126)).astype(np.float32) for i in range(10)]
 # The demo is exploratory only: capture a single actual landmarks window, with no quality claim.
-capture = cv2.VideoCapture(str(ROOT.parent / 'hands/src/main/res/raw/hello.mp4'))
+capture = cv2.VideoCapture(str(ROOT.parent / 'android/hands/src/main/res/raw/hello.mp4'))
 pipeline = Session('original')
 try:
     while len(pipeline.frames) < 20:
@@ -57,6 +57,6 @@ if not changed or max(errors) > 0.03:
 # Save untouched restored initialization, never the model after the synthetic update.
 checkpoint = ROOT / 'models/original_trainable.pt'
 torch.save({'state_dict': load_dequantized().state_dict(),
-            'provenance': 'dequantized from hands/src/main/ml/model.tflite',
+            'provenance': 'dequantized from android/hands/src/main/ml/model.tflite',
             'label_mapping': 'unverified', 'input_shape': [20, 126]}, checkpoint)
 print(f'Restored trainable initialization: {checkpoint}')

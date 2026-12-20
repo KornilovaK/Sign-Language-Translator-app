@@ -26,7 +26,7 @@ rows=manifest['samples']
 assert not (known & {r['signer_id'] for r in rows}), 'Fresh signer overlaps pilot'
 
 torch.set_num_threads(2)
-lite=Interpreter(model_path=str(ROOT.parent/'hands/src/main/ml/model.tflite'));lite.allocate_tensors()
+lite=Interpreter(model_path=str(ROOT.parent/'android/hands/src/main/ml/model.tflite'));lite.allocate_tensors()
 pt_base=load_dequantized().eval()
 candidate=load_dequantized().eval()
 ckpath=ROOT/'models/slovo-corrected-head.pt'

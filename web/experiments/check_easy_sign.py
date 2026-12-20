@@ -16,7 +16,7 @@ options = ort.SessionOptions()
 options.intra_op_num_threads = 4
 model = ort.InferenceSession(str(ROOT / 'models/easy_sign_S3D.onnx'), sess_options=options,
                              providers=['CPUExecutionProvider'])
-for path in sorted((ROOT.parent / 'hands/src/main/res/raw').glob('*.mp4')):
+for path in sorted((ROOT.parent / 'android/hands/src/main/res/raw').glob('*.mp4')):
     cap = cv2.VideoCapture(str(path))
     frames = []
     while True:

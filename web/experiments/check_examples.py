@@ -11,7 +11,7 @@ from demo.app import Session
 parser = argparse.ArgumentParser()
 parser.add_argument('--mirror', action='store_true')
 args = parser.parse_args()
-video_dir = Path(__file__).resolve().parents[1].parent / 'hands/src/main/res/raw'
+video_dir = Path(__file__).resolve().parents[1].parent / 'android/hands/src/main/res/raw'
 for path in sorted(video_dir.glob('*.mp4')):
     session = Session()
     cap = cv2.VideoCapture(str(path))

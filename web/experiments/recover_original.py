@@ -8,7 +8,7 @@ import numpy as np
 from ai_edge_litert.interpreter import Interpreter
 
 ROOT = Path(__file__).resolve().parents[1]
-model = Interpreter(model_path=str(ROOT.parent / 'hands/src/main/ml/model.tflite'))
+model = Interpreter(model_path=str(ROOT.parent / 'android/hands/src/main/ml/model.tflite'))
 model.allocate_tensors()
 tensors = {t['name']: t for t in model.get_tensor_details()}
 

@@ -17,7 +17,7 @@ tuned.load_state_dict(torch.load(ROOT/'models/slovo-corrected-head.pt',map_locat
 torch.set_num_threads(2)
 records=[]
 for name,target in MAP.items():
-    p=OUT/f'{name}.npz'; clip=ROOT.parent/f'hands/src/main/res/raw/{name}.mp4'
+    p=OUT/f'{name}.npz'; clip=ROOT.parent/f'android/hands/src/main/res/raw/{name}.mp4'
     if not p.exists():
         subprocess.run([sys.executable,'-m','experiments.benchmark_world',str(clip),'--out',str(p),'--mirror'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     with np.load(p) as d:points=d['world_xyz'][d['present'].any(axis=1)]
