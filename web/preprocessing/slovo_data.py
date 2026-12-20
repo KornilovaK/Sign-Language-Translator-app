@@ -115,6 +115,8 @@ def prepare(groups,labels,copies=2,seed=20261220):
             np.save(OUT/f'{name}_offsets.npy',offsets)
             buf.clear()
         print(part,'saved',flush=True)
+    from preprocessing.train_aspects import export
+    export(DATA/'features', OUT)
     config=dict(labels=labels,copies=copies,seed=seed,merge=MERGE,
                 hashes={f.name:hashlib.file_digest(f.open('rb'),'sha256').hexdigest() for f in sorted(OUT.glob('*')) if f.suffix in ('.npy','.npz','.json') and f.name!='config.json'})
     (OUT/'config.json').write_text(json.dumps(config,ensure_ascii=False))

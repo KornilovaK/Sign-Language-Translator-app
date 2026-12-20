@@ -15,10 +15,8 @@ def config():
 class Sequences(Dataset):
     def __init__(self,part,aug=False,dynamic=False,seed=20261220):
         self.dynamic=dynamic and part=='train' and aug
-        if self.dynamic:
-            self.rng=np.random.default_rng(seed)
-            with np.load(OUT/'stats.npz') as stats:
-                self.mean,self.std=stats['mean'],stats['std']
+        self.seed=seed
+        self.epoch=0
         cfg,_=config()
         def path(name):
             p=OUT/name
@@ -27,21 +25,24 @@ class Sequences(Dataset):
                     raise ValueError(f'Changed data: {name}')
             return p
         self.rows=json.loads(path(part+'.json').read_text(encoding='utf-8'))
-        names=[part]
-        if aug and part=='train':
-            if self.dynamic:
-                names.extend(['train']*cfg['copies'])
-            else:
-                names.extend(f'train_aug{i+1}' for i in range(cfg['copies']))
-        self.data=[]
-        for name in names:
-            if self.dynamic and self.data:
-                self.data.append(self.data[0])
-                continue
-            x=np.load(path(name+'.npy'),mmap_mode='r')
-            off=np.load(path(name+'_offsets.npy'))
-            assert len(off)==len(self.rows)+1 and off[-1]==len(x)
-            self.data.append((x,off))
+        copies=cfg['copies'] if aug and part=='train' else 0
+        if copies:
+            ratios=OUT/'train_aspects.json'
+            if not ratios.exists():
+                raise FileNotFoundError("Run python -m preprocessing.train_aspects on the source dataset and export again")
+            raw=ratios.read_bytes()
+            self.aspect_digest=hashlib.sha256(raw).hexdigest()
+            lookup=json.loads(raw)
+            self.aspects=[lookup[r['video_id']] for r in self.rows]
+            with np.load(path('stats.npz')) as stats:
+                self.mean,self.std=stats['mean'],stats['std']
+        x=np.load(path(part+'.npy'),mmap_mode='r')
+        off=np.load(path(part+'_offsets.npy'))
+        assert len(off)==len(self.rows)+1 and off[-1]==len(x)
+        self.data=[(x,off)]*(1+copies)
+
+    def set_epoch(self, epoch):
+        self.epoch=epoch if self.dynamic else 0
 
     def __len__(self):
         return len(self.rows)*len(self.data)
@@ -50,9 +51,10 @@ class Sequences(Dataset):
         k,j=divmod(i,len(self.rows))
         x,off=self.data[k]
         clip=torch.from_numpy(x[off[j]:off[j+1]].copy())
-        if self.dynamic and k:
+        if k:
             from training.variants import augment
-            clip=augment(clip,self.mean,self.std,self.rng)
+            rng=np.random.default_rng([self.seed,j,k,self.epoch])
+            clip=augment(clip,self.mean,self.std,rng,self.aspects[j])
         return clip,self.rows[j]
 
 def collate(batch):
@@ -64,6 +66,7 @@ def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
     model.train(train)
     y,guess,correct5,people,missing=[],[],[],[],[]
     unique_clips=set()
+    ids=[]
     loss_sum=weighted=denom=0.
     for x,l,t,rows in loader:
         x,t=x.to(device),t.to(device)
@@ -88,6 +91,8 @@ def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
         correct5.extend((z.topk(5,1).indices==t[:,None]).any(1).tolist())
         if train:
             unique_clips.update(r['video_id'] for r in rows)
+        if not train:
+            ids.extend(r['video_id'] for r in rows)
         people.extend(r['signer'] for r in rows)
         missing.extend(r['hand_frames']==0 for r in rows)
     y,g=np.array(y),np.array(guess)
@@ -120,6 +125,9 @@ def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
     details=dict(classes={s:[int(support[i]),precision[i],recall[i],f1[i]] for i,s in enumerate(labels)},
                  signers={s:float(np.mean(v)) for s,v in per_person.items()},
                  confusion=[[int(a),int(b),int(c)] for (a,b),c in zip(*np.unique(np.stack([y,g],1),axis=0,return_counts=True))])
+    if not train:
+        details['predictions']=[dict(video_id=uid, signer=person, target=int(a), prediction=int(b),
+                                     top5=bool(hit)) for uid,person,a,b,hit in zip(ids,people,y,g,correct5)]
     return metrics,details
 
 def log(writer,part,step,metrics):

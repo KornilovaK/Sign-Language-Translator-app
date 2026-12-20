@@ -19,7 +19,7 @@ target.mkdir(parents=True, exist_ok=False)
 for folder, modules in {
     "architectures": ["cnn", "slovo_models", "stgcn", "temporal_pool"],
     "training": ["variants", "train_slovo", "evaluate_slovo", "benchmark_slovo", "slovo_runtime"],
-    "preprocessing": ["slovo_data", "full_slovo_features"],
+    "preprocessing": ["slovo_data", "full_slovo_features", "train_aspects"],
     "transfer": ["verify_bundle"],
 }.items():
     (target / folder).mkdir()
@@ -33,6 +33,7 @@ for name in [*config["hashes"], "config.json"]:
         raise ValueError(name)
     shutil.copy2(source / name, target / relative / name)
 (target/'DATASET.txt').write_text(version+'\n',encoding='utf8')
+shutil.copy2(source / 'train_aspects.json', target / relative / 'train_aspects.json')
 if version=='v2':
     shutil.copy2(root / 'run_overnight.py', target / 'run_overnight.py')
     shutil.copy2(root / 'docs/OVERNIGHT.md', target / 'OVERNIGHT.md')
