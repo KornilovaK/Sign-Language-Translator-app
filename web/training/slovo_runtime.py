@@ -48,6 +48,7 @@ def epoch(model,loader,labels,device,weights,optimizer=None):
     train=optimizer is not None
     model.train(train)
     y,guess,correct5,people,missing=[],[],[],[],[]
+    unique_clips=set()
     loss_sum=weighted=denom=0.
     for x,l,t,rows in loader:
         x,t=x.to(device),t.to(device)
@@ -68,6 +69,8 @@ def epoch(model,loader,labels,device,weights,optimizer=None):
         y.extend(t.tolist())
         guess.extend(z.argmax(1).tolist())
         correct5.extend((z.topk(5,1).indices==t[:,None]).any(1).tolist())
+        if train:
+            unique_clips.update(r['video_id'] for r in rows)
         people.extend(r['signer'] for r in rows)
         missing.extend(r['hand_frames']==0 for r in rows)
     y,g=np.array(y),np.array(guess)
@@ -89,6 +92,10 @@ def epoch(model,loader,labels,device,weights,optimizer=None):
         weighted_f1=np.average(f1,weights=support),signer_mean_top1=np.mean([np.mean(v) for v in per_person.values()]),
         no_event_precision=precision[bg],no_event_recall=recall[bg],no_event_f1=f1[bg],
         classes=int(active.sum()),samples=len(y))
+    if train:
+        metrics['unique_clips']=len(unique_clips)
+        metrics['unique_signers']=len(per_person)
+        metrics['max_signer_share']=max(map(len, per_person.values()))/len(y)
     if signs.any(): metrics['gesture_macro_f1']=f1[signs].mean()
     if support[bg]: metrics['false_trigger_rate']=1-recall[bg]
     for name,mask in [('gesture',y!=bg),('missing_hands',np.array(missing)),('visible',~np.array(missing))]:

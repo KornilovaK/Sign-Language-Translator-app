@@ -1,4 +1,5 @@
 """Local Slovo preprocessing. Run from prepare_slovo.ipynb."""
+import os
 import json
 import hashlib
 from pathlib import Path
@@ -8,13 +9,18 @@ from preprocessing.full_slovo_features import coherent_augment, build_features, 
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT/'data/slovo-full-study'
-OUT = DATA/'prepared'
+VERSION = os.environ.get('SLOVO_SPLIT','v1')
+if VERSION not in ('v1','v2'):
+    raise ValueError('SLOVO_SPLIT must be v1 or v2')
+OUT = DATA/'prepared' if VERSION=='v1' else DATA/'balanced-v2/prepared'
 PARTS = ('train','val','test')
 MERGE = {'веселый':'весёлый','желтый':'жёлтый'}
 
 def read():
     m = json.loads((DATA/'manifest.json').read_text())
     rows = m['samples']
+    if VERSION=='v2':
+        rows = [r for part in PARTS for r in json.loads((OUT.parent/f'{part}.json').read_bytes())]
     assert len(rows) == len({r['video_id'] for r in rows}) == 20400
     assert all(r['signer_id'] for r in rows)
     for r in rows:

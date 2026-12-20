@@ -3,12 +3,16 @@ import hashlib
 import json
 import shutil
 import sys
+import os
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 target = Path(sys.argv[1]).resolve()
 relative = Path("data/slovo-full-study/prepared")
-source = root / relative
+version = os.environ.get('SLOVO_SPLIT','v1')
+if version not in ('v1','v2'):
+    raise ValueError(version)
+source = root / relative if version=='v1' else root / relative.parent / 'balanced-v2/prepared'
 config = json.loads((source / "config.json").read_bytes())
 target.mkdir(parents=True, exist_ok=False)
 (target / relative).mkdir(parents=True)
@@ -28,6 +32,12 @@ for name in [*config["hashes"], "config.json"]:
     if Path(name).name != name:
         raise ValueError(name)
     shutil.copy2(source / name, target / relative / name)
+(target/'DATASET.txt').write_text(version+'\n',encoding='utf8')
+if version=='v2':
+    shutil.copy2(root / 'run_overnight.py', target / 'run_overnight.py')
+    shutil.copy2(root / 'docs/OVERNIGHT.md', target / 'OVERNIGHT.md')
+    guide=target/'RTX5070.md'
+    guide.write_text('# Выборка v2 · не смешивать с v1\n\nНочной запуск описан в OVERNIGHT.md. В этом комплекте v2 уже установлена в стандартный каталог prepared. Не задавай SLOVO_SPLIT. Обучай с нуля, сравнивай только запуски v2.\n\n'+guide.read_text(encoding='utf8').replace('tcn01','tcn_v2').replace('stgcn01','stgcn_v2').replace('cnn01','cnn_v2'),encoding='utf8')
 checks = {}
 for path in sorted(target.rglob("*")):
     if path.is_file():
