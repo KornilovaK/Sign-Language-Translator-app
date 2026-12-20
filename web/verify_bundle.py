@@ -16,8 +16,9 @@ if "--files-only" not in sys.argv:
     if not torch.cuda.is_available():
         raise SystemExit("CUDA unavailable. Check nvidia-smi and CUDA PyTorch installation.")
     print(torch.cuda.get_device_name(), torch.__version__, torch.version.cuda)
-    from train_full_slovo import Net
-    model = Net(999).cuda()
-    model(torch.randn(2, 32, 225, device="cuda"), torch.tensor([32, 22], device="cuda")).sum().backward()
-    torch.cuda.synchronize()
-    print("CUDA forward/backward OK")
+    from slovo_models import MODELS
+    for name, model_type in MODELS.items():
+        model = model_type(999).cuda()
+        model(torch.randn(2, 32, 225, device="cuda"), torch.tensor([32, 22], device="cuda")).sum().backward()
+        torch.cuda.synchronize()
+        print(name, "CUDA forward/backward OK")

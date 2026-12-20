@@ -4,7 +4,8 @@ import json
 import torch
 from torch.utils.data import DataLoader,Subset
 from torch.utils.tensorboard import SummaryWriter
-from slovo_runtime import Net, Sequences, collate, config, epoch, log
+from slovo_models import MODELS
+from slovo_runtime import Sequences, collate, config, epoch, log
 from slovo_data import DATA
 
 def main():
@@ -22,7 +23,7 @@ def main():
     part='val' if args.check_val else 'test'
     ds=Sequences(part)
     if state['smoke']: ds=Subset(ds,range(64))
-    model=Net(len(state['labels'])).to(args.device)
+    model=MODELS[state.get('model_name','cnn')](len(state['labels'])).to(args.device)
     model.load_state_dict(state['model'])
     metrics,details=epoch(model,DataLoader(ds,32,collate_fn=collate),state['labels'],args.device,state['weights'])
     tag='val_replay' if args.check_val else 'test'

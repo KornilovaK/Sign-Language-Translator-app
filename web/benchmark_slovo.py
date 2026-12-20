@@ -3,12 +3,14 @@ import argparse
 import time
 import torch
 from torch.utils.data import DataLoader
-from slovo_runtime import Net, Sequences, collate, config, epoch
+from slovo_models import MODELS
+from slovo_runtime import Sequences, collate, config, epoch
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--device',default='cpu',choices=['cpu','cuda'])
     p.add_argument('--batch',type=int,default=32)
+    p.add_argument('--model',choices=MODELS,default='cnn')
     args=p.parse_args()
     torch.set_num_threads(2)
     torch.manual_seed(20261220)
@@ -17,7 +19,7 @@ def main():
     labels=config()[0]['labels']
     ds=Sequences('train',True)
     weights=torch.bincount(torch.tensor([r['target'] for r in ds.rows])).float().rsqrt().to(args.device)
-    model=Net(len(labels)).to(args.device)
+    model=MODELS[args.model](len(labels)).to(args.device)
     opt=torch.optim.AdamW(model.parameters(),lr=.001,weight_decay=.001)
     indices=torch.randperm(len(ds))[:4096+args.batch*8].tolist()
     for sample in (indices[:8*args.batch],indices[8*args.batch:]):

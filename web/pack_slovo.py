@@ -13,7 +13,7 @@ config = json.loads((source / "config.json").read_bytes())
 target.mkdir(parents=True, exist_ok=False)
 (target / relative).mkdir(parents=True)
 for name in ("train_slovo.py", "evaluate_slovo.py", "benchmark_slovo.py",
-             "slovo_runtime.py", "slovo_data.py", "train_full_slovo.py",
+             "slovo_models.py", "slovo_runtime.py", "slovo_data.py", "train_full_slovo.py",
              "full_slovo_features.py", "verify_bundle.py", "RTX5070.md"):
     shutil.copy2(root / name, target / name)
 for name in [*config["hashes"], "config.json"]:
