@@ -1,8 +1,11 @@
 .venv/
 __pycache__/
-data/
+/data/*
+!/data/README.md
 models/*.task
 models/*.onnx
 models/*.npz
 models/*.pt
 models/easy_sign_labels.txt
+
+.ipynb_checkpoints/
