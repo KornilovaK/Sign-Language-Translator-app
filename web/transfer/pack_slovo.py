@@ -18,7 +18,7 @@ target.mkdir(parents=True, exist_ok=False)
 (target / relative).mkdir(parents=True)
 for folder, modules in {
     "architectures": ["cnn", "slovo_models", "stgcn", "temporal_pool"],
-    "training": ["train_slovo", "evaluate_slovo", "benchmark_slovo", "slovo_runtime"],
+    "training": ["variants", "train_slovo", "evaluate_slovo", "benchmark_slovo", "slovo_runtime"],
     "preprocessing": ["slovo_data", "full_slovo_features"],
     "transfer": ["verify_bundle"],
 }.items():
@@ -36,6 +36,7 @@ for name in [*config["hashes"], "config.json"]:
 if version=='v2':
     shutil.copy2(root / 'run_overnight.py', target / 'run_overnight.py')
     shutil.copy2(root / 'docs/OVERNIGHT.md', target / 'OVERNIGHT.md')
+    shutil.copy2(root / 'docs/VARIANTS.md', target / 'VARIANTS.md')
     guide=target/'RTX5070.md'
     guide.write_text('# Выборка v2 · не смешивать с v1\n\nНочной запуск описан в OVERNIGHT.md. В этом комплекте v2 уже установлена в стандартный каталог prepared. Не задавай SLOVO_SPLIT. Обучай с нуля, сравнивай только запуски v2.\n\n'+guide.read_text(encoding='utf8').replace('tcn01','tcn_v2').replace('stgcn01','stgcn_v2').replace('cnn01','cnn_v2'),encoding='utf8')
 checks = {}

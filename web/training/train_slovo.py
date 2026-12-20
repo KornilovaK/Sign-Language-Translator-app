@@ -7,6 +7,7 @@ import torch
 from torch.utils.data import DataLoader, Subset, WeightedRandomSampler
 from torch.utils.tensorboard import SummaryWriter
 from architectures.slovo_models import MODELS
+from training.variants import build_model
 from training.slovo_runtime import Sequences, collate, config, epoch, log
 from preprocessing.slovo_data import DATA
 
@@ -41,14 +42,24 @@ def main():
                         help='Signer balancing: 0 shuffles once, 1 samples signers uniformly')
     parser.add_argument('--smoke',action='store_true')
     parser.add_argument('--model',choices=MODELS,default='cnn')
+    parser.add_argument('--dynamic',action='store_true')
+    parser.add_argument('--geometry',action='store_true')
+    parser.add_argument('--smoothing',type=float,default=0.)
+    parser.add_argument('--dropout',type=float)
+    parser.add_argument('--weight-decay',type=float,default=.001)
+    parser.add_argument('--cosine',action='store_true')
+    parser.add_argument('--warmup',type=int,default=0)
     args=parser.parse_args()
+    if args.dynamic and args.no_aug: parser.error('dynamic needs augmentation')
+    if not 0<=args.warmup<args.epochs or not 0<=args.smoothing<1 or args.weight_decay<0: parser.error('invalid regularization')
+    if args.dropout is not None and not 0<=args.dropout<1: parser.error('invalid dropout')
     if min(args.epochs,args.batch,args.threads)<1 or args.lr<=0: parser.error('invalid settings')
     if not 0 <= args.alpha <= 1: parser.error('--alpha must be in [0, 1]')
     torch.set_num_threads(args.threads)
     torch.manual_seed(args.seed)
     cfg,digest=config()
     labels=cfg['labels']
-    train=Sequences('train',not args.no_aug)
+    train=Sequences('train',not args.no_aug,args.dynamic,args.seed)
     val=Sequences('val')
     counts=torch.bincount(torch.tensor([r['target'] for r in train.rows]),minlength=len(labels))
     weights=counts.float().rsqrt().to(args.device)
@@ -59,8 +70,8 @@ def main():
     path=DATA/'runs'/args.run
     path.mkdir(parents=True,exist_ok=False)
     (path/'settings.json').write_text(json.dumps(vars(args),indent=2))
-    model=MODELS[args.model](len(labels)).to(args.device)
-    opt=torch.optim.AdamW(model.parameters(),lr=args.lr,weight_decay=.001)
+    model=build_model(args.model,len(labels),args.geometry,args.dropout).to(args.device)
+    opt=torch.optim.AdamW(model.parameters(),lr=args.lr,weight_decay=args.weight_decay)
     sampler=signer_sampler(train,args.alpha,args.seed)
     train_loader=DataLoader(train,args.batch,shuffle=sampler is None,sampler=sampler,collate_fn=collate)
     val_loader=DataLoader(val,args.batch,collate_fn=collate)
@@ -68,8 +79,14 @@ def main():
     best,wait=-1,0
     with SummaryWriter(str(path)) as writer:
         for step in range(1,2 if args.smoke else args.epochs+1):
+            if step<=args.warmup:
+                opt.param_groups[0]['lr']=args.lr*step/args.warmup
+            elif args.cosine:
+                import math
+                phase=(step-args.warmup-1)/(args.epochs-args.warmup)
+                opt.param_groups[0]['lr']=args.lr*(1+math.cos(math.pi*phase))/2
             start=time.monotonic()
-            tr,_=epoch(model,train_loader,labels,args.device,weights,opt)
+            tr,_=epoch(model,train_loader,labels,args.device,weights,opt,args.smoothing)
             tr['alpha']=args.alpha
             tr['lr']=opt.param_groups[0]['lr']
             log(writer,'train',step,tr)
@@ -79,7 +96,7 @@ def main():
             with (path/'history.jsonl').open('a',encoding='utf-8') as history:
                 print(json.dumps(dict(epoch=step,train=tr,val=v)),file=history)
             score=v['macro_f1']
-            state=dict(alpha=args.alpha,model_name=args.model,model=model.state_dict(),labels=labels,weights=weights,epoch=step,
+            state=dict(geometry=args.geometry,alpha=args.alpha,model_name=args.model,model=model.state_dict(),labels=labels,weights=weights,epoch=step,
                        digest=digest,smoke=args.smoke,macro_f1=float(score))
             temp=path/'temp.pt'
             torch.save(state,temp)

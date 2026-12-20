@@ -13,7 +13,12 @@ def config():
     return json.loads(raw), hashlib.sha256(raw).hexdigest()
 
 class Sequences(Dataset):
-    def __init__(self,part,aug=False):
+    def __init__(self,part,aug=False,dynamic=False,seed=20261220):
+        self.dynamic=dynamic and part=='train' and aug
+        if self.dynamic:
+            self.rng=np.random.default_rng(seed)
+            with np.load(OUT/'stats.npz') as stats:
+                self.mean,self.std=stats['mean'],stats['std']
         cfg,_=config()
         def path(name):
             p=OUT/name
@@ -24,9 +29,15 @@ class Sequences(Dataset):
         self.rows=json.loads(path(part+'.json').read_text(encoding='utf-8'))
         names=[part]
         if aug and part=='train':
-            names.extend(f'train_aug{i+1}' for i in range(cfg['copies']))
+            if self.dynamic:
+                names.extend(['train']*cfg['copies'])
+            else:
+                names.extend(f'train_aug{i+1}' for i in range(cfg['copies']))
         self.data=[]
         for name in names:
+            if self.dynamic and self.data:
+                self.data.append(self.data[0])
+                continue
             x=np.load(path(name+'.npy'),mmap_mode='r')
             off=np.load(path(name+'_offsets.npy'))
             assert len(off)==len(self.rows)+1 and off[-1]==len(x)
@@ -38,13 +49,17 @@ class Sequences(Dataset):
     def __getitem__(self,i):
         k,j=divmod(i,len(self.rows))
         x,off=self.data[k]
-        return torch.from_numpy(x[off[j]:off[j+1]].copy()),self.rows[j]
+        clip=torch.from_numpy(x[off[j]:off[j+1]].copy())
+        if self.dynamic and k:
+            from training.variants import augment
+            clip=augment(clip,self.mean,self.std,self.rng)
+        return clip,self.rows[j]
 
 def collate(batch):
     xs,rows=zip(*batch)
     return pad_sequence(xs,batch_first=True),torch.tensor(list(map(len,xs))),torch.tensor([r['target'] for r in rows]),rows
 
-def epoch(model,loader,labels,device,weights,optimizer=None):
+def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
     train=optimizer is not None
     model.train(train)
     y,guess,correct5,people,missing=[],[],[],[],[]
@@ -57,6 +72,8 @@ def epoch(model,loader,labels,device,weights,optimizer=None):
             losses=torch.nn.functional.cross_entropy(z,t,reduction='none')
             w=weights[t]
             objective=(losses*w).sum()/w.sum()
+            if train and smoothing:
+                objective=torch.nn.functional.cross_entropy(z,t,weight=weights,label_smoothing=smoothing)
             if not torch.isfinite(objective): raise ValueError('nonfinite loss')
             if train:
                 optimizer.zero_grad(set_to_none=True)
@@ -64,7 +81,7 @@ def epoch(model,loader,labels,device,weights,optimizer=None):
                 torch.nn.utils.clip_grad_norm_(model.parameters(),5.,error_if_nonfinite=True)
                 optimizer.step()
         loss_sum+=losses.detach().sum().item()
-        weighted+=(losses.detach()*w).sum().item()
+        weighted+=objective.detach().item()*w.sum().item()
         denom+=w.sum().item()
         y.extend(t.tolist())
         guess.extend(z.argmax(1).tolist())

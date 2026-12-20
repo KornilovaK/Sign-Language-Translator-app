@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 from torch.utils.data import DataLoader
-from architectures.slovo_models import MODELS
+from training.variants import build_model
 from training.slovo_runtime import Sequences, collate, config
 from preprocessing.slovo_data import DATA, OUT
 
@@ -21,7 +21,7 @@ def replay(run):
     cfg, digest = config()
     labels = cfg['labels']
     assert digest == state['digest'] and labels == state['labels'] and not state['smoke']
-    model = MODELS[state.get('model_name','cnn')](len(labels))
+    model = build_model(state.get('model_name','cnn'),len(labels),state.get('geometry',False))
     model.load_state_dict(state['model'])
     model.eval()
     ds = Sequences('val')

@@ -10,9 +10,15 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data/slovo-full-study"
-JOBS = [(model, alpha, f"{model}_v2_{suffix}")
-        for model in ("cnn", "tcn", "stgcn")
-        for alpha, suffix in ((0, "a0"), (0.5, "a05"))]
+# A 2x2 comparison per architecture, then the remaining sampler controls.
+JOBS = [
+    (model, 0.5, f"{model}_v2_a05{suffix}", flags)
+    for model in ("tcn", "stgcn")
+    for suffix, flags in (("", ()), ("_dynamic", ("--dynamic",)),
+                          ("_geometry", ("--geometry",)),
+                          ("_both", ("--dynamic", "--geometry")))
+] + [(model, 0, f"{model}_v2_a0", ()) for model in ("tcn", "stgcn", "cnn")]
+JOBS.append(("cnn", 0.5, "cnn_v2_a05", ()))
 
 
 def lock_queue(handle):
@@ -35,9 +41,10 @@ def queue(runs, smoke, digest):
     device = "cpu" if smoke else "cuda"
     summary = {}
     failed = []
-    for i, (model, alpha, name) in enumerate(JOBS, 1):
+    for i, (model, alpha, name, flags) in enumerate(JOBS, 1):
         settings = dict(model=model, alpha=alpha, device=device, seed=20261220,
-                        batch=32, lr=0.001, epochs=40, smoke=smoke, no_aug=False)
+                        batch=32, lr=0.001, epochs=40, smoke=smoke, no_aug=False,
+                        dynamic="--dynamic" in flags, geometry="--geometry" in flags)
         attempt = 1
         path = runs / name
         while path.exists():
@@ -46,7 +53,7 @@ def queue(runs, smoke, digest):
                                         ("best.pt", "last.pt", "best_val.json", "settings.json")):
                 record = json.loads(marker.read_bytes())
                 args = json.loads((path / "settings.json").read_bytes())
-                if record["digest"] == digest and all(args.get(k) == v for k,v in settings.items()):
+                if record["digest"] == digest and all(args.get(k, False if k in ("dynamic", "geometry") else None) == v for k,v in settings.items()):
                     print("Already complete:", path.name, flush=True)
                     summary[name] = dict(status="done", directory=path.name, **record)
                     break
@@ -56,9 +63,10 @@ def queue(runs, smoke, digest):
             cmd = [sys.executable, "-u", "-m", "training.train_slovo", "--run", str(path),
                    "--model", model, "--alpha", str(alpha), "--device", device,
                    "--batch", "32", "--lr", "0.001", "--epochs", "40", "--seed", "20261220"]
+            cmd.extend(flags)
             if smoke:
                 cmd.append("--smoke")
-            print(f"[{i}/6] {path.name}", flush=True)
+            print(f"[{i}/{len(JOBS)}] {path.name}", flush=True)
             entry = dict(status="running", directory=path.name)
             summary[name] = entry
             save(runs / "queue.json", summary)
@@ -86,13 +94,19 @@ def queue(runs, smoke, digest):
         save(runs / "queue.json", summary)
     if failed:
         raise SystemExit("Failed: " + ", ".join(failed))
-    print("All six complete:", runs / "queue.json")
+    print(f"All {len(JOBS)} complete:", runs / "queue.json")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--smoke", action="store_true", help="Short CPU checks in smoke_runs only")
-    smoke = parser.parse_args().smoke
+    parser.add_argument("--list", action="store_true", help="Preview jobs without training")
+    args = parser.parse_args()
+    if args.list:
+        for i, (_, alpha, name, flags) in enumerate(JOBS, 1):
+            print(i, name, "--alpha", alpha, *flags)
+        return
+    smoke = args.smoke
     if not (ROOT / "DATASET.txt").exists() or (ROOT / "DATASET.txt").read_text().strip() != "v2":
         raise SystemExit("Use the exported Slovo-RTX5070-v2 folder.")
     os.environ.pop("SLOVO_SPLIT", None)
