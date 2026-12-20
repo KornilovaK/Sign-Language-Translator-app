@@ -1,0 +1,178 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SignScope — Контроль качества</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f4;color:#15333b;font:15px/1.5 system-ui,sans-serif}main,nav{width:min(1190px,94%);margin:auto}header{background:#fff;border-bottom:1px solid #d8e2df}nav,.row,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{min-height:74px;gap:28px;padding:12px 0}.brand{font-size:24px;letter-spacing:-1px;font-weight:750}.brand svg{vertical-align:middle;margin-right:8px}a{color:#246c65;text-decoration:none}a:hover{text-decoration:underline}.active{color:#113f40;font-weight:650}.right{margin-left:auto}.row{justify-content:space-between}h1{font-size:clamp(25px,3vw,38px);letter-spacing:-1.5px;margin:28px 0 2px}p{margin:4px 0 15px;color:#516b72}button,select,input,.upload{font:inherit;color:inherit;background:#fff;border:1px solid #cedcd9;padding:9px 13px;border-radius:9px;cursor:pointer;max-width:100%;min-width:0}.primary,button:hover,.upload:hover{background:#12665b;color:white;border-color:#12665b}.primary:hover{background:#124c46}input{cursor:text}select{max-width:100%}button:disabled{opacity:.45}.controls{margin:15px 0}.controls input{width:180px}.controls select:last-child{flex:1;min-width:180px}.layout{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(290px,1fr);gap:18px}section,aside{min-width:0;background:white;padding:20px;border:1px solid #dae5e2;border-radius:17px}h2{font-size:19px;letter-spacing:-.5px;margin:0}small,.muted{color:#526d75;font-size:13px}.stage{margin:14px 0;border-radius:12px;background-color:#122e37;background-image:radial-gradient(#29505a 1px,transparent 1px);background-size:20px 20px;position:relative;overflow:hidden}.stage svg{display:block;width:100%;height:clamp(290px,43vh,480px)}.legend{position:absolute;left:15px;top:12px;color:#e3f5f3;font:13px monospace}.nums{font:14px monospace}.track{position:relative;height:18px;margin:12px 9px 0}.tick{position:absolute;width:3px;background:#ca6229;top:4px;bottom:0}input[type=range]{width:100%;margin:0;padding:0;accent-color:#11685f;cursor:pointer}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:18px 0}.stats b{display:block;font-size:23px;font-weight:600}.event{width:100%;text-align:left;margin:4px 0;display:flex;align-items:center;justify-content:space-between;font-size:14px;gap:10px}.event span{font-family:monospace}.event.current{border-color:#dc8641;background:#fff5e9;color:#833910}#events{max-height:290px;overflow:auto}.pills{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.pills span{padding:4px 8px;background:#fcf1df;color:#884318;border-radius:6px;font-size:13px}hr{border:0;border-top:1px solid #dae4e1;margin:18px 0}details{margin:20px 0;padding-bottom:30px}summary{cursor:pointer}#err{color:#aa381e}#name{overflow-wrap:anywhere}#demo{max-width:100%}label input{accent-color:#12665b} @media(max-width:790px){.layout{grid-template-columns:1fr}nav{gap:12px}.right{margin-left:0}.controls input{flex:1}.controls select{width:100%}aside,section{padding:13px}.stage svg{height:310px}.row{gap:8px}}
+#only{width:auto}.paired{display:grid;grid-template-columns:1fr 1fr;gap:5px;align-items:center}.paired video,.paired svg{width:100%;height:clamp(230px,40vh,420px);object-fit:contain}.paired .legend{left:52%}#fix{margin:10px 0}#info{font-size:14px;color:#235954}video[hidden]{display:none}section{min-width:0}
+@media(max-width:600px){.paired video,.paired svg{height:210px}.paired .legend{font-size:10px}.controls select{max-width:100%}}
+body{background:#eff3f6;color:#142e38;font-family:Inter,"Segoe UI",system-ui,sans-serif}
+nav{min-height:66px}.brand{display:flex;gap:10px;align-items:center}.active{border-bottom:3px solid #128174;padding:20px 0 17px}.right{display:flex;align-items:center;gap:7px}.right:before{content:"";display:block;width:8px;height:8px;border-radius:50%;background:#1c9c7c}
+h1{letter-spacing:-1.6px;font-weight:710;line-height:1.1;margin:28px 0 8px}h2{font-weight:650}main>div:first-child{margin-bottom:15px}button,select,input{font-size:14px;padding:10px 13px;transition:background .15s}button{font-weight:550}.primary,#play{background:#106d64;color:white;border-color:#106d64}#play{min-width:120px}
+section,aside,#batch{border:1px solid #dce4e7;border-radius:18px;box-shadow:0 3px 9px #16384505}#info{color:#58737c;font-size:13px;margin-top:4px}
+.controls{gap:8px}.controls label,#stableLabel{font-size:14px;font-weight:500;display:flex;align-items:center;gap:5px}#stableLabel{padding:7px 12px;background:#eaf6f3;border-radius:8px;color:#106d64}
+.stats{gap:8px}.stats div{background:#f2f6f8;border-radius:11px;padding:10px}.stats b{font-variant-numeric:tabular-nums;font-size:25px}.stats div:last-child{color:#9d481d;background:#fff4e9}
+.event{padding:11px 12px;border-color:#e5e9eb}.event:before{content:"";width:8px;height:8px;background:#e58b4a;border-radius:50%}.event span{margin-left:auto}.event[data-kind=missing]:before{background:#7f95a6}.event[data-kind=jump_frames]:before{background:#ae67b1}
+#batch{background:white;padding:16px 20px;margin-bottom:18px}#batchList{margin-top:10px;max-height:225px;overflow:auto}.entry{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0;border-top:1px solid #ebeff2;font-size:14px}.entry strong{overflow-wrap:anywhere;flex:1;min-width:150px}.bad{color:#a63b25}#batchList button{padding:5px 12px}#batchCount{color:#526d75;font-size:14px}
+#bands{background:#122e37;padding:12px 15px;border-radius:10px;color:#e7f1ef;margin:10px 0}.band{display:flex;align-items:center;gap:2px;height:23px;font:12px monospace}.band span{width:48px}.band i{flex:1;height:13px;cursor:pointer;border-radius:2px;background:#34515a}.band i.sel{outline:2px solid white;z-index:1}.band i.h0{background:#69edd0}.band i.h1{background:#ffb467}.band i.dual{background:linear-gradient(#69edd0 50%,#ffb467 50%)}#delta{font-size:14px;margin:10px 0 4px}#hint{margin-bottom:5px}#events{max-height:345px}#fix{margin-right:12px}.legend{z-index:1;pointer-events:none;background:#102d37cf;border-radius:6px;padding:3px 7px}.stage{background-color:#102d37}.paired video{background:#081d24}.track{height:12px}.tick{bottom:0;top:0}
+@media(max-width:700px){.active{display:none}nav{min-height:60px}.right{display:none}h1{font-size:29px}#batch{padding:12px}.controls label{width:100%}.stats div{padding:6px}.paired .legend{left:50%;top:0}.band{gap:0}.band span{width:39px}.stage svg{height:245px}.paired svg,.paired video{height:235px}}
+</style><header><nav><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#12665b"/><path d="M6 19L12 10L20 22L26 13" fill="none" stroke="#bef0c5" stroke-width="2.3"/><g fill="white"><circle cx="6" cy="19" r="2"/><circle cx="12" cy="10" r="2"/><circle cx="20" cy="22" r="2"/><circle cx="26" cy="13" r="2"/></g></svg>SignScope</div><span class="active">Контроль качества</span><a id="atlas" href="/atlas" hidden target="_blank" rel="noopener">Атлас жестов ↗</a><small class="right">Локальная сессия</small></nav></header>
+<main><div class="row"><div><h1>Проверка жестов</h1><p>Проверьте траектории кистей и сравните каналы до и после коррекции.</p></div><div class="row"><button id="open">↑ Выбрать файлы JSON</button><input type="file" hidden multiple accept=".json" id="file"><button id="save" class="primary" disabled>↓ Отчёт по записи</button></div></div>
+<div id="batch" hidden><div class="row"><div><h2>Пакетная проверка</h2><span id="batchCount" role="status"></span></div><div class="row"><button id="batchSave" disabled>↓ Сводный JSON</button><button id="closeBatch">Закрыть</button></div></div><div id="batchList"></div></div>
+<div class="controls"><select id="demo" aria-label="Контрольные примеры"><option value="">Примеры</option><option value="swap">Смена канала</option><option value="gap">Пропуск кисти</option><option value="jump">Скачок пальца</option><option value="clean">Без сбоев</option></select><input id="search" placeholder="Жест или ID" aria-label="Найти жест"><select id="filter" aria-label="Тип сигнала"><option value="">Все сигналы</option></select><label><input id="only" type="checkbox"> С видео</label><select id="clips" aria-label="Записи Slovo"></select></div>
+<div id="err" role="alert"></div>
+<div class="layout"><section><div class="row"><h2 id="name">Загрузка…</h2><label id="stableLabel"><input id="stable" type="checkbox"> Показать коррекцию</label></div>
+<div id="info"></div><div class="stage" id="stage"><video id="movie" muted playsinline hidden></video><div class="legend"><span style="color:#69edd0">● H0</span>　<span style="color:#ffb467">● H1</span>　Поза</div><svg id="scene" viewBox="0 0 680 400" aria-label="Положение кистей и тела"></svg></div>
+<div class="row"><button id="play">▶ Смотреть</button><span class="nums" id="count"></span><span><button id="prev" aria-label="Назад">←</button> <button id="next" aria-label="Вперёд">→</button></span></div>
+<div class="track" id="marks"></div><input type="range" min="0" value="0" id="seek" aria-label="Кадр"><p id="hint" class="muted"></p>
+<div id="bands" title="Нажмите на полоску, чтобы перейти к кадру"><div id="before" class="band"></div><div id="after" class="band"></div></div><p id="delta"></p><button id="fix" disabled>Скачать исправленный JSON</button><br><small>Коррекция меняет местами каналы H0 и H1 вместе с масками. События справа относятся к оригиналу. Проверьте результат по видео перед использованием.</small></section>
+<aside><h2>Сводка проверки</h2><div class="stats"><div><small>Кадры</small><b id="n">—</b></div><div><small>Есть кисть</small><b id="cov">—</b></div><div><small>События</small><b id="total">—</b></div></div><div id="badges" class="pills"></div><hr><h2>События по кадрам</h2><p class="muted">Выберите событие, чтобы увидеть кадр. Отсчёт с нуля.</p><div id="events"></div><hr><p class="muted">Метки указывают на возможный сбой. Проверьте движение до и после него. H0 и H1 — каналы детектора, анатомическая сторона может отличаться.</p><button id="sample">Скачать входной JSON</button></aside></div>
+<details><summary>Как подготовить данные</summary><p>До 100 файлов JSON, каждый до 8 МиБ, от 3 до 3 000 кадров. Поля hands [T,2,21,3], pose [T,33,3], masks [T,3] для H0, H1 и позы, aspect — ширина / высота. Координаты XYZ в формате MediaPipe. Для отсутствующих точек ставь нули и маску 0. Выберите контрольный пример и скачайте входной JSON как образец. Файл обрабатывается в памяти локального приложения.</p></details></main>
+<script>
+const $=id=>document.getElementById(id),tags={empty:'Кистей нет',sparse:'Мало наблюдений',active:'Возможен пропуск активной руки',side:'Сторона расходится с позой',swap:'Смена канала',pose:'Расхождение с позой',finger:'Скачок пальца'},events={swap_frames:'Смена канала',jump_frames:'Скачок пальца',missing:'Нет кистей'};
+let videos=new Set(),pts=[],callback=null;
+const video=$('movie');
+function videoFrame(_,meta){
+ if(video.hidden)return;
+ let i=pts.findIndex(t=>t>meta.mediaTime+.0005);
+ draw(i<0?pts.length-1:Math.max(i-1,0),true);
+ if(!video.paused)callback=video.requestVideoFrameCallback(videoFrame);
+}
+video.onended=()=>{stop();draw(pts.length-1)};
+video.onerror=()=>{if(video.hasAttribute('src')){stop();video.hidden=true;$('stage').classList.remove('paired');$('info').textContent='Не удалось воспроизвести видео. Доступен скелет.'}};
+let catalog=[],data,report,timer,seq=0,source;
+const opt=(label,val)=>new Option(label,val);
+Object.entries(tags).forEach(([k,v])=>$('filter').add(opt(v,k)));
+function refresh(){
+ let q=$('search').value.trim().toLowerCase(),f=$('filter').value;
+ let rows=catalog.filter(([u,l,a])=>(!$('only').checked||videos.has(u))&&(u+' '+l).toLowerCase().includes(q)&&(!f||a.includes(f)));
+ $('clips').replaceChildren(opt('Slovo · '+rows.length+' записей'+(rows.length>150?' · первые 150':''),''),
+ ...rows.slice(0,150).map(([u,l])=>opt((videos.has(u)?'▶ ':'')+l+' · '+u.slice(0,8),u)))
+}
+function stop(){video.pause();if(callback!==null)video.cancelVideoFrameCallback(callback);callback=null;clearInterval(timer);timer=null;$('play').textContent='▶ Смотреть'}
+function bands(){
+ for(const name of ['before','after']){
+  const row=$(name),label=document.createElement('span');
+  label.textContent=name==='before'?'До':'После';row.replaceChildren(label);
+  data.masks.forEach(([a,b],i)=>{
+   if(name==='after'&&report.flips[i])[a,b]=[b,a];
+   const el=document.createElement('i');el.className=a&&b?'dual':a?'h0':b?'h1':'';
+   el.title='Кадр '+i+' · '+(a&&b?'H0 и H1':a?'H0':b?'H1':'нет кистей');
+   el.onclick=()=>{stop();draw(i)};row.append(el)
+  })
+ }
+}
+function draw(i,fromVideo=false){
+ if(!report)return;
+ i=Math.min(report.frames-1,Math.max(0,i));$('seek').value=i;
+ document.querySelectorAll('.band .sel').forEach(e=>e.classList.remove('sel'));
+ for(const name of ['before','after'])$(name).children[i+1]?.classList.add('sel');
+ if(!fromVideo&&!video.hidden&&pts.length)video.currentTime=pts[i]+.0001;
+ let m=data.masks[i],p=data.pose[i],h=data.hands[i],s='',scale=Math.min(570/data.aspect,337);
+ $('scene').setAttribute('viewBox',video.hidden?'0 0 680 400':[340-scale*data.aspect/2,211-scale/2,scale*data.aspect,scale].join(' '));
+ const xy=point=>[340+(point[0]-.5)*scale*data.aspect,211+(point[1]-.5)*scale];
+ function chain(points,indices,col,width){
+ const a=indices.map(j=>xy(points[j]));
+ s+='<polyline points="'+a.map(pt=>pt.join(',')).join(' ')+'" stroke="'+col+'" fill="none" stroke-linejoin="round" stroke-width="'+width+'"/>';
+ a.forEach(([x,y])=>s+='<circle cx="'+x+'" cy="'+y+'" r="'+(width+1)+'" fill="'+col+'"/>')
+ }
+ if(m[2]){for(let keys of [[15,13,11,12,14,16],[11,23,24,12],[0]])chain(p,keys,'#8eaeb8',2)}
+ let changed=false;
+ for(let j=0;j<2;j++)if(m[j]){
+ let a=$('stable').checked&&report.flips[i]?1-j:j;
+ if(a!==j)changed=true;
+ for(let k=1;k<=17;k+=4)chain(h[j],[0,k,k+1,k+2,k+3],a?'#ffb467':'#69edd0',2);
+ }
+ $('scene').innerHTML=s;$('count').textContent='Кадр '+i+' / '+(report.frames-1);
+ $('hint').textContent=(!m[0]&&!m[1]?'Кисти не обнаружены':changed?'Показана стабилизированная траектория':'Видимые каналы · '+[0,1].filter(j=>m[j]).map(j=>'H'+j).join(', '));
+ document.querySelectorAll('.event').forEach(el=>el.classList.toggle('current',+el.dataset.t===i))
+}
+async function request(url,options){const res=await fetch(url,options);const d=await res.json();if(!res.ok)throw Error(d.detail);return d}
+async function load(id,title,file){
+ const version=++seq;stop();$('err').textContent='';$('save').disabled=$('sample').disabled=true;
+ try{
+ if(file&&file.size>8388608)throw Error('Файл больше 8 МБ.');
+ const raw=file?await file.text():JSON.stringify(await request('/clip/'+id));
+ const r=await request('/check',{method:'POST',headers:{'Content-Type':'application/json'},body:raw});
+ let times=[],status='Только скелет · видео отсутствует';
+ if(videos.has(id)){
+ try{times=await request('/timing/'+id);if(times.length!==r.frames){times=[];throw Error('Кадры не совпадают')}
+ status='Видео и скелет · '+times.length+' кадров'}
+ catch(e){status=e.message+' · показан только скелет'}
+ }
+ if(version!==seq)return;
+ stop();pts=times;video.hidden=!pts.length;$('stage').classList.toggle('paired',!!pts.length);
+ if(pts.length)video.src='/video/'+id;else video.removeAttribute('src');
+ video.load();$('info').textContent=status;
+ $('delta').textContent='Смены каналов до и после коррекции · '+r.swap_frames.length+' → '+r.after_swaps.length+'. Переставлено кадров · '+r.corrected_frames.length;
+ $('fix').disabled=false;
+ data=JSON.parse(raw);report=r;source=title;bands();$('name').textContent=title;$('stable').checked=false;
+ $('n').textContent=r.frames;$('cov').textContent=Math.round(r.coverage*100)+'%';$('total').textContent=r.events.length;
+ $('badges').replaceChildren(...r.flags.map(f=>{let e=document.createElement('span');e.textContent=tags[f];return e}));
+ $('events').replaceChildren();$('marks').replaceChildren();$('seek').max=r.frames-1;
+ for(let e of r.events){
+ let b=document.createElement('button');b.className='event';b.dataset.kind=e.kind;b.dataset.t=e.frame;b.innerHTML=events[e.kind]+'<span>№ '+e.frame+' →</span>';b.onclick=()=>{stop();draw(e.frame)};$('events').append(b);
+ let t=document.createElement('i');t.className='tick';t.style.left=100*e.frame/(r.frames-1)+'%';$('marks').append(t)
+ }
+ if(!r.events.length)$('events').textContent='Покадровых событий нет';
+ $('save').disabled=$('sample').disabled=false;draw(r.swap_frames[0]??r.jump_frames[0]??r.events[0]?.frame??0)
+ }catch(e){if(version===seq){$('err').textContent='Не удалось открыть запись. '+e.message+(report?' Сохранён предыдущий просмотр.':'');$('save').disabled=$('sample').disabled=!report}}
+}
+function download(name,obj){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+$('fix').onclick=()=>{
+ const fixed=structuredClone(data);
+ for(let i of report.corrected_frames){
+ fixed.hands[i].reverse();
+ const m=fixed.masks[i];[m[0],m[1]]=[m[1],m[0]];
+ }
+ download('signscope-corrected',fixed)
+};
+$('save').onclick=()=>download('signscope-report',{source,...report});$('sample').onclick=()=>download('signscope-input',data);
+$('open').onclick=()=>$('file').click();$('file').onchange=()=>{const files=Array.from($('file').files);if(files.length>1)batch(files);else if(files.length){clearBatch();load('',files[0].name,files[0])}$('file').value=''};
+let batchID=0;
+function clearBatch(){
+ batchID++;$('batch').hidden=true;$('batchList').replaceChildren();$('batchSave').onclick=null;
+}
+$('closeBatch').onclick=clearBatch;
+async function batch(files){
+ clearBatch();stop();$('err').textContent='';
+ if(files.length>100){$('err').textContent='Выберите не более 100 файлов за раз.';return}
+ const id=batchID,results=[];let failed=0,first=true;
+ $('batch').hidden=false;$('batchSave').disabled=true;
+ $('batchCount').textContent='Проверка 0 / '+files.length;
+ for(const f of files){
+  if(id!==batchID)return;
+  const row=document.createElement('div'),title=document.createElement('strong'),msg=document.createElement('span');
+  row.className='entry';title.textContent=f.name;row.append(title,msg);
+  try{
+   if(f.size>8388608)throw Error('Файл больше 8 МиБ');
+   const r=await request('/check',{method:'POST',headers:{'Content-Type':'application/json'},body:await f.text()});
+   if(id!==batchID)return;
+   results.push({source:f.name,report:r});
+   msg.textContent=r.frames+' кадр. · видимость '+Math.round(r.coverage*100)+'% · событий '+r.events.length+' · смены '+r.swap_frames.length+' → '+r.after_swaps.length;
+   const btn=document.createElement('button');btn.textContent='Открыть';btn.onclick=()=>load('',f.name,f);row.append(btn);
+   if(first){first=false;await load('',f.name,f)}
+  }catch(e){failed++;results.push({source:f.name,error:e.message});msg.textContent=e.message;msg.className='bad'}
+  if(id!==batchID)return;
+  $('batchList').append(row);$('batchCount').textContent='Проверено '+results.length+' из '+files.length+' · успешно '+(results.length-failed)+' · ошибок '+failed;
+ }
+ $('batchSave').disabled=false;$('batchSave').onclick=()=>download('signscope-batch',{total:results.length,failed,results});
+}
+$('seek').oninput=()=>{stop();draw(+$('seek').value)};$('stable').onchange=()=>draw(+$('seek').value);
+$('play').onclick=async()=>{
+ if(!report)return;if(timer||!video.paused)return stop();
+ $('play').textContent='Ⅱ Пауза';
+ if(video.hidden){timer=setInterval(()=>draw((+$('seek').value+1)%report.frames),95);return}
+ if(+$('seek').value===report.frames-1)draw(0);
+ const version=seq;
+ try{callback=video.requestVideoFrameCallback(videoFrame);await video.play()}
+ catch(e){if(seq===version){stop();$('err').textContent='Не удалось запустить видео. '+e.message}}
+};
+for(let [id,d] of [['next',1],['prev',-1]])$(id).onclick=()=>{stop();draw(+$('seek').value+d)};
+$('only').onchange=$('search').oninput=$('filter').onchange=refresh;
+$('demo').onchange=()=>{let e=$('demo');if(e.value){$('clips').value='';load(e.value,e.selectedOptions[0].text)}};
+$('clips').onchange=()=>{let e=$('clips');if(e.value){$('demo').value='';load(e.value,e.selectedOptions[0].text)}};
+request('/catalog').then(x=>{videos=new Set(x.videos);catalog=x.clips;refresh();
+ if(!catalog.length){
+ for(const k of ['search','filter','clips'])$(k).hidden=true;
+ $('only').parentElement.hidden=true;$('only').parentElement.style.display='none';
+ document.querySelector('.right').textContent='Демонстрация ИЦП';
+ }$('atlas').hidden=!x.atlas;const id=new URLSearchParams(location.search).get('clip')||'7ca3a0';let r=catalog.find(c=>c[0].startsWith(id));if(r){const frame=new URLSearchParams(location.search).get('frame');load(r[0],r[1]+' · '+r[0].slice(0,8)).then(()=>{if(frame!==null&&/^\d+$/.test(frame))draw(+frame)})}else{$('demo').value='swap';load('swap','Смена канала')}})
+</script></html>
