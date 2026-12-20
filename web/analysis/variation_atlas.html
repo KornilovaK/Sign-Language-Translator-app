@@ -1,0 +1,107 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Атлас движений · Slovo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4ee;color:#192f34;font:16px/1.5 system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:32px 4% 70px}header,.line,.tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.tools{justify-content:flex-start}header{border-bottom:1px solid #bfcfc9;padding-bottom:14px}b,button{font-weight:650}small,.eyebrow{font:600 12px/1.4 monospace;letter-spacing:1.3px;text-transform:uppercase;color:#17645b}h1{font:normal clamp(40px,5vw,70px)/1.08 Georgia;margin:26px 0 14px;letter-spacing:-.045em}h2{font-size:22px;letter-spacing:-.04em;margin:4px 0 10px}p{color:#475e62;margin:6px 0 15px;max-width:850px}button,select,input{font:inherit;accent-color:#17645b}button,select{background:white;border:1px solid #b8c9c4;color:inherit;border-radius:8px;padding:9px 12px;max-width:100%;cursor:pointer}button{background:#145a51;color:white}section{margin:18px 0;background:white;border-radius:18px;padding:clamp(14px,2vw,26px);min-width:0}svg{width:100%;display:block;overflow:visible}svg text{font-family:system-ui;fill:#3b555a;font-size:13px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.grid section{margin:0}.sub{font-size:14px;color:#486165}.chip{display:inline-block;border-bottom:3px solid;margin:4px 10px 4px 0;font-size:14px}.metric{font-size:22px;font-variant-numeric:tabular-nums}.link{cursor:pointer}#motion{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}.tile{border-radius:10px;background:#f5f7f5;padding:9px;min-width:0}#seek{flex:1;min-width:90px}details{padding:12px 0}summary{cursor:pointer}#legend{margin:12px 0}#chart{max-width:900px;margin:auto}#labels{max-width:100%}#labels button{padding:5px 9px;margin:3px;font-size:14px;background:#edf5f1;color:#12574e}#rank{margin:10px 0}.sub strong{color:#163d3e} @media(max-width:740px){.grid{grid-template-columns:1fr}#motion{grid-template-columns:1fr 1fr}main{padding:18px 3%}section{border-radius:12px}.tile{padding:5px}svg text{font-size:15px}}
+</style><main>
+<header><b>Slovo / Атлас движений</b><small>РЖЯ · train v2 · 329 меток</small></header>
+<h1>Один жест, разные люди</h1><p>Сравнение повторов у одного исполнителя и записей разных исполнителей. Каждая буква обозначает один ID в пределах выбранной группы. Цифра — номер записи.</p>
+<div class="tools"><select id="kind" aria-label="Видимость кистей"><option value="2">Две кисти · 140 классов</option><option value="1">Одна кисть · 193 класса</option></select><select id="label" aria-label="Жест"></select><span id="count"></span></div>
+<section><small>01 / Траектории запястий</small><div class="line"><h2 id="heading"></h2><div id="scores"></div></div><div class="grid"><div><b>В кадре</b><div id="raw"></div></div><div><b>Относительно плеч</b><div id="body"></div></div></div>
+<div id="legend"></div><div class="sub">Круг — начало, квадрат — конец. Сплошная и пунктирная линии различают слоты детектора в записях с двумя кистями. Чёрная отметка — середина плеч. Оси направлены вправо и вниз.</div></section>
+<section><div class="line"><small>02 / Движение кистей</small><select id="mode" aria-label="Выравнивание"><option value="dtw">По фазам · DTW</option><option value="body">По доле длительности</option><option value="raw">В кадре · по доле длительности</option></select></div>
+<h2>Синхронный просмотр</h2><div id="motion"></div><div class="tools"><button id="play">▶ Смотреть</button><input type="range" min="0" max="23" value="10" id="seek" aria-label="Фаза"><output id="frame"></output></div>
+<p class="sub" id="sync"></p><div class="tools"><label><input id="hot" type="checkbox" checked> Отмечать наиболее изменчивые точки</label></div></section>
+<div class="grid"><section><small>03 / Матрица расстояний</small><h2>Насколько похожи записи</h2><div id="heat"></div><div id="pair" aria-live="polite"></div><p class="sub">Чем темнее клетка, тем больше расстояние DTW. Белые границы разделяют ID. Нажми на клетку для сравнения пары.</p></section>
+<section><small>04 / Карта суставов</small><h2>Где различия сильнее</h2><div id="joints"></div><div id="jointkey"></div><p class="sub">Медиана по парам разных ID после DTW. Кисти приведены к запястью и размеру ладони. Запястье — точка отсчёта. Схема условная, ориентация слота не указывает анатомическую сторону.</p></section></div>
+<section><small>05 / Сравнение классов</small><h2>Где разница между ID больше всего</h2><p>Ранжирование по разности медиан DTW между людьми и внутри одного ID. Выбери метку для просмотра движений.</p><div id="labels"></div><div id="rank"></div></section>
+<section><div class="line"><small>06 / Сопоставление с валидацией</small><select id="model" aria-label="Модель"></select></div><h2>Вариативность и ошибки модели</h2><p id="rho"></p><div id="chart"></div><div id="point" aria-live="polite"></div><p class="sub">По горизонтали — разность расстояний на train. По вертикали — доля ошибок top-1 на validation по всем записям метки. Каждая точка — одна метка. Нажми для деталей. Разбиение обеих осей соответствует выбранной модели.</p></section>
+<details><summary>Методика и ограничения</summary><p>Одна кисть — основной слот виден с опорой по плечам ≥85% кадров, второй ≤10%. Две — оба одновременно ≥85%. Для каждого используемого слота ≥8 наблюдений, внутренние пропуски до двух кадров, размер ладони ≥0,03 ширины плеч. Нужны ≥3 ID и хотя бы два с повторами. Четыре метки прошли оба фильтра на разных клипах.</p>
+<p>На общем интервале наблюдения берём 24 позиции с линейной интерполяцией. Сравниваем смещение запястья в единицах ширины плеч и среднеквадратическое отклонение остальных точек в единицах длины ладони. Усредняем по кистям. Сумму минимизирует единый симметричный DTW с полосой ±4 позиции. Одна шкала времени сохраняет синхронность кистей. Межкистевой зазор измеряется отдельно. Нет отражений и перестановок слотов.</p>
+<p>Для ID с повторами берём медиану по внутренним парам и медиану по другим ID из медиан пар. Далее берём медиану по таким ID. Положение камеры, смена слотов, выбор руки, ошибки детектора и анатомия могут влиять на результат. Различия не доказывают наличие диалектов. Мало примеров на класс, анализ разведочный.</p></details></main>
+<script>
+const data=/*DATA*/null;
+const $=id=>document.getElementById(id),fmt=x=>x.toFixed(3).replace('.',','),colors=['#007c73','#bd4e25','#5d60b7','#a33172','#43771d','#2774ad','#aa7b0a','#734438','#644494','#227057','#a74955','#345380','#ab6429','#767218','#374441','#366db9'];
+const line=(x,y,a,b,c,w=1,extra='')=>'<line x1="'+x+'" y1="'+y+'" x2="'+a+'" y2="'+b+'" stroke="'+c+'" stroke-width="'+w+'" '+extra+'/>',
+circle=(x,y,r,c,extra='')=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'" '+extra+'/>',
+txt=(x,y,t,anchor='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'">'+t+'</text>',
+svg=(w,h,s)=>'<svg viewBox="0 0 '+w+' '+h+'">'+s+'</svg>',
+path=(p,c,w=2,dash=false)=>'<polyline fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linejoin="round" '+(dash?'stroke-dasharray="5 3"':'')+' points="'+p.map(v=>v.join(',')).join(' ')+'"/>';
+let g,groups,timer,box,names,peak;
+function options(id,list){$(id).replaceChildren(...list.map((s,i)=>new Option(s,i)))}
+function choose(label){
+ groups=data.groups.filter(r=>r.hands==+$('kind').value).sort((a,b)=>a.label.localeCompare(b.label,'ru'));
+ options('label',groups.map(r=>r.label));$('label').selectedIndex=Math.max(0,groups.findIndex(r=>r.label===label));draw()
+}
+function coord(key,w,h,pad){
+ let x=[],y=[];g[key].forEach((clip,i)=>clip.forEach(f=>{for(let k=0;k<f.length;k+=2){x.push(f[k]/1000-(key==='raw'?g.aspect[i]/2:0));y.push(f[k+1]/1000)}}));
+ if(key==='body'){x.push(0);y.push(0)}
+ const a=Math.min(...x),b=Math.max(...x),c=Math.min(...y),d=Math.max(...y),z=Math.min((w-2*pad)/(b-a||1),(h-2*pad)/(d-c||1));
+ return (u,v,i=0)=>[w/2+(u-(key==='raw'?g.aspect[i]/2:0)-(a+b)/2)*z,h/2+(v-(c+d)/2)*z]
+}
+function tracks(key){
+ let xy=coord(key,450,265,20),s='';
+ for(let i=25;i<450;i+=50)s+=line(i,5,i,255,'#e2eae7');
+ for(let i=25;i<260;i+=50)s+=line(5,i,445,i,'#e2eae7');
+ if(key==='body'){let [a,b]=xy(0,0);s+=line(a-8,b,a+8,b,'#152c31',2)+line(a,b-8,a,b+8,'#152c31',2)}
+ g[key].forEach((clip,i)=>{for(let k=0;k<g.hands;k++){
+ let p=clip.map(f=>xy(f[k*42]/1000,f[k*42+1]/1000,i)),c=colors[g.users[i]],e=p.at(-1);
+ s+='<g opacity=".81"><title>'+names[i]+'</title>'+path(p,c,2,k===1)+circle(...p[0],4,c)+'<rect x="'+(e[0]-3)+'" y="'+(e[1]-3)+'" width="6" height="6" fill="'+c+'"/></g>'}});
+ $(key).innerHTML=svg(450,265,s)
+}
+const fingers=[[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20],[5,9,13,17]];
+function skeleton(p,c,dash){return fingers.map(f=>path(f.map(i=>p[i]),c,2,dash)).join('')}
+function animate(){
+ let key=$('mode').value,t=+$('seek').value,field=key==='raw'?'raw':'body',xy=box[field];
+ $('frame').textContent=(t+1)+' / 24';
+ $('motion').innerHTML=g[field].map((clip,i)=>{
+ let j=key==='dtw'?g.align[i][t]:t,f=clip[j],c=colors[g.users[i]],s='';
+ if(field==='body')s+=circle(...xy(0,0),3,'#203635');
+ for(let k=0;k<g.hands;k++){
+ let p=Array.from({length:21},(_,l)=>xy(f[k*42+2*l]/1000,f[k*42+2*l+1]/1000,i));
+ s+=skeleton(p,c,k===1)+p.map((v,l)=>circle(...v,l===0?3:1.7,c)).join('');
+ if($('hot').checked)g.joints[k].forEach((v,l)=>{if(v>=peak*.85)s+=circle(...p[l],4,'none','stroke="#e75a24" stroke-width="1.6"')})
+ }
+ return '<div class="tile"><b style="color:'+c+'">'+names[i]+'</b> · '+g.frames[i]+' кадр. '+svg(260,182,s)+'</div>'}).join('');
+ $('sync').textContent=(key==='dtw'?'Опорная запись '+names[g.ref]+'. Обе кисти выровнены совместно. ':'Равномерная шкала для каждого клипа. ')+'Показаны 24 фазы. Кольца отмечают точки с отклонением ≥85% максимума на карте.';
+}
+function heat(){
+ let n=g.n,q=380/n,m=Math.max(...g.matrix.flat()),s='';
+ for(let i=0;i<n;i++){let a=45+i*q;s+=txt(a+q/2,30,names[i])+txt(32,a+q/2+4,names[i],'end');
+ for(let j=0;j<n;j++){let b=45+j*q,v=g.matrix[i][j];s+='<g class="link" data-i="'+i+'" data-j="'+j+'"><rect x="'+b+'" y="'+a+'" width="'+(q-.8)+'" height="'+(q-.8)+'" fill="hsl(173 54% '+(97-73*v/(m||1))+'%)"/>';
+ if(n<=10)s+='<text x="'+(b+q/2)+'" y="'+(a+q/2+4)+'" text-anchor="middle" style="font-size:12px;fill:'+(v>m*.63?'white':'#123c38')+'">'+v.toFixed(2)+'</text>';s+='</g>'}}
+ for(let i=1;i<n;i++)if(g.users[i]!=g.users[i-1]){let a=45+i*q;s+=line(a,45,a,425,'white',3)+line(45,a,425,a,'white',3)}
+ $('heat').innerHTML=svg(445,448,s);function pair(i,j){$('pair').textContent=names[i]+' × '+names[j]+'  ·  '+fmt(g.matrix[i][j])+'  ·  '+(g.users[i]===g.users[j]?'один ID':'разные ID')}
+ $('heat').querySelectorAll('g').forEach(el=>el.onclick=()=>pair(+el.dataset.i,+el.dataset.j));pair(0,g.users.findIndex(v=>v!==0))
+}
+function joints(){
+ let pts=[[94,257],[64,208],[40,181],[23,157],[12,132],[57,141],[53,103],[51,73],[49,45],[91,132],[91,88],[91,49],[91,18],[124,138],[127,98],[130,67],[132,40],[152,155],[162,125],[170,103],[176,82]],s='';
+ peak=Math.max(...g.joints.flat())||1;
+ g.joints.forEach((values,k)=>{let off=g.hands===1?125:18+218*k,p=pts.map(([x,y])=>[x+off,y+38]);
+ s+=txt(off+90,20,'Кисть '+(k+1))+skeleton(p,'#8aa39e')+p.map(([x,y],i)=>'<g><title>'+i+' · '+fmt(values[i])+'</title>'+circle(x,y,5+5*values[i]/peak,'hsl('+(170-156*values[i]/peak)+' 65% 42%)')+'</g>').join('')});
+ $('joints').innerHTML=svg(445,320,s);
+ $('jointkey').innerHTML='<div class="line">0 <span style="background:linear-gradient(90deg,#25b89d,#9eb621,#bf5025);height:8px;width:65%"></span>'+fmt(peak)+'</div><p class="sub">В длинах ладони · максимум '+fmt(peak)+'</p>'
+}
+function scatter(){
+ const m=Object.values(data.models)[+$('model').value],k=+$('kind').value,rows=m.rows.filter(r=>r[1]===k),lo=Math.min(0,...rows.map(r=>r[2])),hi=Math.max(.1,...rows.map(r=>r[2])),X=x=>65+755*(x-lo)/(hi-lo),Y=y=>276-250*y;
+ let s='';for(let i=0;i<=4;i++){let y=Y(i/4),v=lo+i*(hi-lo)/4;s+=line(65,y,820,y,'#d4dfdc')+txt(52,y+4,i*25+'%','end')+txt(X(v),301,v.toFixed(2))}
+ s+=line(X(0),20,X(0),276,'#809695')+txt(450,328,'Разница между ID и повторами · DTW');
+ rows.forEach((r,i)=>s+=circle(X(r[2]),Y(r[3]),5,'#007b71','class="link" opacity=".68" data-idx="'+i+'"'));
+ $('chart').innerHTML=svg(866,340,s);
+ $('rho').textContent=rows.length+' классов · ρ Спирмена '+fmt(m.rho[k-1])+' · '+(k===2?'две кисти':'одна кисть');
+ function point(r){$('point').textContent=r[0]+' · Δ '+fmt(r[2])+' · ошибок '+Math.round(r[3]*r[4])+' из '+r[4]}
+ $('chart').querySelectorAll('circle').forEach(el=>el.onclick=()=>point(rows[+el.dataset.idx]));point(rows.find(r=>r[0]===g.label)||rows[0])
+}
+function draw(){
+ g=groups[+$('label').value];names=g.users.map((v,i)=>String.fromCharCode(65+v)+(1+i-g.users.indexOf(v)));
+ $('heading').textContent=g.label;$('count').textContent=g.n+' записей · '+g.people+' ID';
+ $('scores').textContent='DTW внутри ID '+fmt(g.dtw[0])+'  /  между ID '+fmt(g.dtw[1]);
+ $('legend').innerHTML=[...new Set(g.users)].map(i=>'<span class="chip" style="border-color:'+colors[i]+'">'+String.fromCharCode(65+i)+' × '+g.users.filter(v=>v===i).length+'</span>').join('');
+ tracks('raw');tracks('body');box={raw:coord('raw',260,182,12),body:coord('body',260,182,12)};heat();joints();animate();scatter();
+ const delta=r=>r.dtw[1]-r.dtw[0],rank=[...groups].sort((a,b)=>delta(b)-delta(a));
+ $('labels').replaceChildren(...rank.slice(0,10).map(r=>{let b=document.createElement('button');b.textContent=r.label+'  '+fmt(delta(r));b.onclick=()=>{choose(r.label);$('kind').scrollIntoView()};return b}));
+ $('rank').textContent='Текущая метка · '+(rank.indexOf(g)+1)+' из '+rank.length+'   /   Δ '+fmt(delta(g))
+}
+$('kind').onchange=()=>choose(+$('kind').value===1?'Привет!':'ехать');$('label').onchange=draw;
+$('hot').onchange=$('mode').onchange=$('seek').oninput=animate;
+$('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ Смотреть'}else{timer=setInterval(()=>{$('seek').value=(+$('seek').value+1)%24;animate()},150);$('play').textContent='Ⅱ Пауза'}};
+options('model',Object.keys(data.models));$('model').onchange=scatter;choose('ехать');
+</script></html>
