@@ -17,7 +17,7 @@ def build(wheels, output):
             z.write(path, 'SignScope/'+name)
         for name in files:
             add(WEB/name, name)
-        for name in ['start.py','start.cmd','README.txt','requirements.txt']:
+        for name in ['start.py','start.cmd','README.txt','CODE.md','requirements.txt']:
             add(WEB/'signscope/demo'/name,name)
         add(WEB.parent/'LICENSE','LICENSE')
         for f in sorted(wheels.glob('*.whl')):
