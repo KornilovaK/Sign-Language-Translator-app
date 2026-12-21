@@ -8,12 +8,13 @@ from analysis.gap_study import SEED
 
 
 def inputs(h, wrist, radius):
-    # h: batch x 11 x 21 x 2. Pose wrist is a separate, always observed signal.
-    t = torch.arange(11,device=h.device)[None,:]
-    mask = (t-5).abs()<radius[:,None]
+    # h: batch x time x 21 x 2. Pose wrist is a separate, always observed signal.
+    centre = h.shape[1]//2
+    t = torch.arange(h.shape[1],device=h.device)[None,:]
+    mask = (t-centre).abs()<radius[:,None]
     idx = torch.arange(len(h),device=h.device)
-    left,right = h[idx,5-radius], h[idx,5+radius]
-    frac = ((t-5)/radius[:,None]+1)*.5
+    left,right = h[idx,centre-radius], h[idx,centre+radius]
+    frac = ((t-centre)/radius[:,None]+1)*.5
     base = torch.lerp(left[:,None],right[:,None],frac[...,None,None])
     base = torch.where(mask[...,None,None],base,h)
     offset = wrist-base[:,:,0]
@@ -21,7 +22,7 @@ def inputs(h, wrist, radius):
     shape = base-base[:,:,:1]
     velocity = torch.diff(base,dim=1,prepend=base[:,:1])
     x = torch.cat((shape.flatten(2)*4,velocity.flatten(2)*12,offset*6,
-                   mask[...,None].float(),frac[...,None],radius[:,None,None].expand(-1,11,1)/5),2)
+                   mask[...,None].float(),frac[...,None],radius[:,None,None].expand(-1,h.shape[1],1)/5),2)
     return x,guide,mask
 
 

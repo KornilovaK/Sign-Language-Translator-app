@@ -13,9 +13,10 @@ def kalman_weights(known, query):
     # yields the smoothed position mean given observations on both sides.
     F=np.array([[1.,1.],[0.,1.]])
     Q=np.array([[1/3,.5],[.5,1.]])
-    cov=np.zeros((11,11,2,2))
+    size=len(known)+len(query)
+    cov=np.zeros((size,size,2,2))
     cov[0,0]=np.eye(2)*1e5
-    for i in range(1,11):
+    for i in range(1,size):
         cov[i,:i]=F@cov[i-1,:i]
         cov[:i,i]=cov[i,:i].transpose(0,2,1)
         cov[i,i]=F@cov[i-1,i-1]@F.T+Q
@@ -25,15 +26,16 @@ def kalman_weights(known, query):
 
 
 def classic(name,h,w,r):
-    t=np.arange(6-r,5+r)
-    known=np.setdiff1d(np.arange(11),t)
-    a,b=h[:,5-r],h[:,5+r]
-    u=((t-5+r)/(2*r)).astype('f')[None,:,None,None]
+    c=h.shape[1]//2
+    t=np.arange(c+1-r,c+r)
+    known=np.setdiff1d(np.arange(h.shape[1]),t)
+    a,b=h[:,c-r],h[:,c+r]
+    u=((t-c+r)/(2*r)).astype('f')[None,:,None,None]
     x=a[:,None]*(1-u)+b[:,None]*u
     if name=='Linear':
         return x
     if name=='PoseDelta':
-        line=w[:,5-r,None]*(1-u[...,0])+w[:,5+r,None]*u[...,0]
+        line=w[:,c-r,None]*(1-u[...,0])+w[:,c+r,None]*u[...,0]
         return x+(w[:,t]-line)[:,:,None]
     if name=='Pose':
         return x+(w[:,t,None]-x[:,:,:1])
