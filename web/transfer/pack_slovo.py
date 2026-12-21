@@ -36,6 +36,8 @@ for name in [*config["hashes"], "config.json"]:
 shutil.copy2(source / 'train_aspects.json', target / relative / 'train_aspects.json')
 if version=='v2':
     shutil.copy2(root / 'run_overnight.py', target / 'run_overnight.py')
+    shutil.copy2(root / 'run_b.py', target / 'run_b.py')
+    shutil.copy2(root / 'docs/REGULARIZATION_B.md', target / 'REGULARIZATION_B.md')
     shutil.copy2(root / 'docs/OVERNIGHT.md', target / 'OVERNIGHT.md')
     shutil.copy2(root / 'docs/VARIANTS.md', target / 'VARIANTS.md')
     guide=target/'RTX5070.md'
