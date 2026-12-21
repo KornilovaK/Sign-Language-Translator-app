@@ -48,3 +48,14 @@ class QualityTests(unittest.TestCase):
         p[27:,16]=h[27:,1,0]
         m[27:,:2]=[False,True]
         self.assertFalse(track(h,p,m,aspect).any())
+
+    def test_pose_reversal_alone_is_not_a_hand_swap(self):
+        from signscope.app import arrays
+        from signscope.tracking import track
+        import numpy as np
+        h,p,m,aspect=arrays(demo('clean'))
+        p[20:26,13:17]=p[20:26][:,[14,13,16,15]]
+        self.assertFalse(track(h,p,m,aspect).any())
+        h[20:26]=h[20:26,::-1]
+        m[20:26,:2]=m[20:26,:2][:,::-1]
+        np.testing.assert_array_equal(np.flatnonzero(track(h,p,m,aspect)), np.arange(20,26))

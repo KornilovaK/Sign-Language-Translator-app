@@ -1,0 +1,64 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignScope · Независимая оценка</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f5;color:#153936;font:16px/1.5 system-ui}header,main{max-width:1180px;margin:auto;padding:18px}header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #cadad6}a{color:#146456}header b{font-size:21px;margin-right:auto}h1{font-size:clamp(23px,3vw,34px);margin:0}h2{font-size:19px;margin-top:0}p,small{color:#45645f}button,select,input,textarea{font:inherit;border:1px solid #b4cdc6;background:white;color:inherit;border-radius:9px;padding:9px 12px;max-width:100%}button{cursor:pointer}button:hover{border-color:#146456}button:disabled{opacity:.45;cursor:default}.go{background:#116452;color:white}.grid{display:grid;grid-template-columns:1.6fr 1fr;gap:18px;margin-top:14px}section{background:white;border-radius:16px;padding:18px;min-width:0}canvas{width:100%;display:block;height:min(53vh,510px);background:#122c2b;border-radius:12px;object-fit:contain;margin-bottom:12px}textarea,select{width:100%;margin:5px 0 14px}progress{accent-color:#146456;width:100%}#msg{min-height:24px;color:#92421e}#seek{width:100%;padding:0;accent-color:#116452}label{display:block;font-weight:600}label input{accent-color:#116452}#status{font-variant-numeric:tabular-nums}video{position:absolute;width:1px;height:1px;opacity:0} @media(max-width:760px){.grid{grid-template-columns:1fr}main,section{padding:12px}}
+</style>
+<header><b>SignScope</b><a href="/">Проверка</a><a href="/review">Разметка</a><button id="export">Скачать оценки</button></header>
+<main><h1>Независимая оценка восстановления</h1>
+<p>Сначала просмотрите движение без точек. Вернитесь к выделенному кадру и включите скелет. Цвет различает две кисти и не указывает анатомическую сторону.</p>
+<div class="row"><span id="status">Загрузка…</span><button id="prev">←</button><button id="next">→</button><button id="free">К неоценённому</button></div><progress id="bar" value="0"></progress>
+<div class="grid"><section><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas>
+<input id="seek" aria-label="Кадр" type="range" min="0" value="0"><div class="row"><button id="back">−1</button><button id="play">▶ Фрагмент</button><button id="ahead">+1</button><button id="target">К цели</button><span id="frame"></span></div>
+<p><label><input id="overlay" type="checkbox"> Наложить скелет на целевой кадр</label></p><label>Масштаб <select id="zoom"><option value="1">Кадр целиком</option><option value="2">Кисти ×2</option><option value="3">Кисти ×3</option></select></label></section>
+<section><h2>Оценка целевого кадра</h2><label>Положение кистей<select id="rating"><option value="">Выберите оценку</option><option value="ok">Две разные кисти совпадают с видео</option><option value="bad">Явная ошибка</option><option value="unclear">Не могу определить</option></select></label>
+<label>Основная проблема<select id="reason"><option value="">Не отмечена</option><option value="duplicate">Две разметки одной кисти</option><option value="absent">Несуществующая кисть</option><option value="location">Смещение кисти</option><option value="shape">Неверное положение пальцев</option><option value="motion">Несогласованность с движением</option><option value="occluded">Перекрытие или смаз</option><option value="other">Другое</option></select></label>
+<label>Комментарий<textarea id="note" maxlength="500" rows="3"></textarea></label>
+<button class="go" id="save" disabled>Сохранить и продолжить</button><p id="msg" role="status"></p>
+<small>Каждая пара показана один раз. Методы и прошлые оценки скрыты. Ответы сохраняются в этом браузере. Для второго разметчика используйте другой профиль. Экспортируйте JSON перед очисткой браузера.</small></section></div></main>
+<script>
+const $=id=>document.getElementById(id),v=$('v'),c=$('c'),ctx=c.getContext('2d'),key='ss.recovery.1';
+let state=JSON.parse(localStorage.getItem(key)||'null')||{reviewer:crypto.randomUUID(),records:{}},tasks=[],i=0,times=[],token=0,played=false,shown=false,ready=false,timer;
+const task=()=>tasks[i],persist=()=>localStorage.setItem(key,JSON.stringify(state));
+async function get(url){const res=await fetch(url);if(!res.ok)throw Error((await res.json()).detail);return res.json()}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='▶ Фрагмент'}
+function paint(){
+ if(!ready||v.seeking||v.readyState<2)return;
+ const r=task(),w=v.videoWidth,h=v.videoHeight,z=+$('zoom').value,pts=r.points.flat(),center=k=>pts.reduce((s,p)=>s+p[k],0)/pts.length;
+ c.width=w;c.height=h;
+ const shift=k=>Math.max(0,Math.min(z-1,center(k)*z-.5));
+ ctx.setTransform(z,0,0,z,-w*shift(0),-h*shift(1));ctx.drawImage(v,0,0);
+ const f=+$('seek').value;
+ $('frame').textContent=f+' / '+(times.length-1)+' · цель '+r.frame;
+ if(f!==r.frame||!$('overlay').checked)return;
+ shown=true;$('save').disabled=false;
+ r.points.forEach((hand,j)=>{ctx.strokeStyle=ctx.fillStyle=['#39e5ff','#ffd447'][j];ctx.lineWidth=Math.max(w,h)/540/z;
+ for(let b=1;b<21;b+=4){ctx.beginPath();for(const k of [0,b,b+1,b+2,b+3])ctx.lineTo(hand[k][0]*w,hand[k][1]*h);ctx.stroke()}
+ for(let [x,y] of hand){ctx.beginPath();ctx.arc(x*w,y*h,ctx.lineWidth*1.6,0,7);ctx.fill()}})
+}
+function seek(f){if(!ready)return;f=Math.max(0,Math.min(times.length-1,f));$('seek').value=f;v.currentTime=times[f]+Math.min(.001,((times[f+1]??v.duration)-times[f])/2)}
+async function open(j){
+ if(!tasks.length)return;
+ const n=++token;stop();ready=shown=false;$('save').disabled=true;$('overlay').checked=false;$('msg').textContent='';ctx.clearRect(0,0,c.width,c.height);
+ i=(j+tasks.length)%tasks.length;const r=task(),saved=state.records[r.id];
+ for(let k of ['rating','reason','note'])$(k).value=saved?.[k]||'';
+ const count=tasks.filter(x=>state.records[x.id]).length;
+ $('status').textContent='Пример '+(i+1)+' из '+tasks.length+' · оценено '+count;$('bar').max=tasks.length;$('bar').value=count;
+ try{let ts=await get('/timing/'+r.uid);if(n!==token)return;if(ts.length!==r.n)throw Error('Длина записи не совпадает');
+ times=ts;$('seek').max=ts.length-1;v.onloadeddata=()=>{if(n!==token)return;ready=true;seek(r.frame)};v.onerror=()=>{$('msg').textContent='Не удалось открыть видео'};v.onseeked=paint;v.src='/video/'+r.uid;v.load()
+ }catch(e){if(n===token)$('msg').textContent=e.message}
+}
+$('overlay').onchange=()=>{stop();if($('overlay').checked)seek(task().frame);else paint()};$('zoom').onchange=paint;
+$('seek').oninput=()=>{stop();seek(+$('seek').value)};
+for(let [id,d] of [['back',-1],['ahead',1]])$(id).onclick=()=>{stop();seek(+$('seek').value+d)};
+$('target').onclick=()=>{stop();if(ready)seek(task().frame)};
+$('play').onclick=()=>{if(!ready)return;if(timer)return stop();let t=task().frame,j=Math.max(0,t-6);$('play').textContent='Ⅱ Пауза';timer=setInterval(()=>{if(v.seeking)return;if(j>Math.min(t+6,times.length-1)){stop();seek(t)}else seek(j++)},115)};
+$('prev').onclick=()=>open(i-1);$('next').onclick=()=>open(i+1);
+$('free').onclick=()=>{let j=tasks.findIndex(x=>!state.records[x.id]);if(j>=0)open(j);else $('msg').textContent='Все примеры оценены. Скачайте JSON.'};
+$('save').onclick=()=>{if(!shown||!ready)return;const rating=$('rating').value,reason=$('reason').value;
+ if(!rating||rating==='bad'&&!reason){$('msg').textContent='Укажите оценку и причину ошибки.';return}
+ state.records[task().id]={rating,reason,note:$('note').value};persist();open(i+1);if(tasks.every(x=>state.records[x.id]))$('msg').textContent='Все примеры оценены. Скачайте JSON.'};
+$('export').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.download='recovery-'+state.reviewer+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+(async()=>{tasks=await get('/recovery-tasks');if(!tasks.length){$('status').textContent='Нет данных. Выполните python -m analysis.contact_v2 из web.';return}
+ if(!state.order||tasks.some(x=>!state.order.includes(x.id))){state.order=tasks.map(x=>x.id);for(let j=tasks.length-1;j>0;j--){let k=Math.floor(Math.random()*(j+1));[state.order[j],state.order[k]]=[state.order[k],state.order[j]]}persist()}
+ tasks.sort((a,b)=>state.order.indexOf(a.id)-state.order.indexOf(b.id));open(Math.max(0,tasks.findIndex(x=>!state.records[x.id])))})().catch(e=>$('status').textContent=e.message)
+</script></html>

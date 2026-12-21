@@ -57,7 +57,7 @@ def analyze(obj):
     for t in np.flatnonzero(missing & ~np.r_[False,missing[:-1]]):
         event.append(dict(frame=int(t),kind='missing'))
     r.update(events=sorted(event,key=lambda e:e['frame']),preview=stable.tolist(),coverage=r['visible']/len(h),
-             pose_coverage=r['pose_frames']/len(h),frame_base=0,version='SignScope 0.2')
+             pose_coverage=r['pose_frames']/len(h),frame_base=0,version='SignScope 0.3')
     return r
 
 
@@ -153,3 +153,20 @@ def timing(uid:str):
     if len(pts)!=index()[uid]['frames'] or any(x>=y for x,y in zip(pts,pts[1:])):
         raise HTTPException(422,'Кадры видео и координат не совпадают')
     return pts
+
+from .review import router as review_router
+app.include_router(review_router)
+
+
+@app.get('/recovery')
+def recovery_page():
+    return FileResponse(HERE/'recovery.html')
+
+
+@app.get('/recovery-tasks')
+def recovery_tasks():
+    path=DATA/'contact-study/expanded/blind.json'
+    if not path.exists():
+        return []
+    return [{k:r[k] for k in ('id','uid','frame','n','points')}
+            for r in json.loads(path.read_bytes()) if r['uid'] in index()]

@@ -9,7 +9,7 @@ WEB = Path(__file__).resolve().parents[1]
 
 
 def build(wheels, output):
-    files = ['signscope/'+k for k in ('app.py','index.html','tracking.py','video.py','test_app.py','__init__.py')]
+    files = ['signscope/'+k for k in ('app.py','index.html','review.py','review.html','recovery.html','tracking.py','video.py','test_app.py','__init__.py')]
     files += ['analysis/__init__.py','analysis/audit_train_quality.py','preprocessing/__init__.py',
               'preprocessing/slovo_data.py','preprocessing/full_slovo_features.py']
     with ZipFile(output, 'w', ZIP_DEFLATED) as z:

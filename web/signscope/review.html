@@ -1,0 +1,92 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SignScope · Разметка</title>
+<style>
+*{box-sizing:border-box}body{background:#eff3f6;color:#16323c;font:15px/1.5 system-ui;margin:auto;width:min(1200px,95%)}header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:20px 0}a{color:#08695f}header b{font-size:22px;margin-right:18px}button,input,select{font:inherit;color:inherit;background:white;border:1px solid #cbd9df;border-radius:8px;padding:8px;max-width:100%}button{cursor:pointer}button:hover,.go{background:#096b62;color:white}.box{background:white;padding:18px;border-radius:15px;margin:10px 0;min-width:0}.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:14px}h1,h2,p{margin:4px 0 12px}small,p{color:#4e6772}label{display:block;margin:9px 0}label select,label input{display:block;width:100%}video,canvas{width:50%;height:360px;object-fit:contain;background:#102d37}#stage{display:flex;border-radius:10px;overflow:hidden}#seek{width:100%;accent-color:#0b7367}#refs video{height:210px}#entries{max-height:65vh;overflow:auto}.line{padding:12px;border-bottom:1px solid #dce5ea;display:grid;grid-template-columns:1fr 1.5fr 1.6fr;gap:10px}.line a,#links a{display:inline-block;margin:0 10px 3px 0}.line strong{overflow-wrap:anywhere}.flag{color:#8a4a22}#msg{font-weight:600;color:#8a4a22}.row span{font-variant-numeric:tabular-nums}button:disabled{opacity:.55}summary{cursor:pointer} @media(max-width:760px){.grid,.line{grid-template-columns:1fr}video,canvas{height:280px}.box{padding:10px}}
+</style>
+<header><b>SignScope</b><a href="/">Проверка</a><a href="#review">Разметка</a><a href="#dict">Словарь</a><button id="export">Скачать разметку</button></header>
+<main id="review"><div class="row"><button id="prev">← Назад</button><span id="progress"></span><button id="next">Далее →</button><button id="unseen">К первой без оценки</button></div>
+<div class="grid"><section class="box"><h2 id="name">Открываем запись…</h2><p>Слева исходное видео. Справа каналы детектора до коррекции.</p><div id="stage"><video id="video" playsinline muted></video><canvas id="canvas" width="430" height="530"></canvas></div>
+<input id="seek" aria-label="Номер кадра" type="range" min="0" value="0">
+<div class="row"><button id="back">−1</button><button id="play">▶ Пуск</button><button id="forward">+1</button><span id="frame"></span><button id="mirror">Отразить для сравнения</button></div>
+<p id="hint"></p><details id="reveal"><summary>Сравнить с опорными роликами после своей оценки</summary><div id="refs"></div></details>
+<p id="links"></p></section>
+<section class="box"><h2>Независимая оценка</h2><p>Ориентацию оценивайте по исходному видео. H0 и H1 — цвета траекторий. Сторону указывайте от лица исполнителя.</p>
+<label>Ориентация всего ролика<select id="orientation"><option value="unknown">Не установлена</option><option value="direct">Прямая</option><option value="reflected">Зеркальная</option></select></label>
+<label>Основание<select id="why"><option value="none">Нет надёжного ориентира</option><option value="text">Читаемая надпись</option><option value="scene">Сопоставление с проверенным фоном</option><option value="original">Проверенный оригинал / сведения о камере</option></select></label>
+<label>На переходе к выбранному кадру<select id="event"><option value="unknown">Неясно</option><option value="stable">Тот же канал и та же кисть</option><option value="swap">Та же кисть сменила канал</option><option value="different">Реальная смена руки</option><option value="occluded">Перекрытие / пропуск</option></select></label>
+<div class="row"><label>H0 · бирюзовый<select id="h0"></select></label><label>H1 · оранжевый<select id="h1"></select></label></div>
+<label>Наблюдение или ссылка на ориентир<input id="note" maxlength="500" placeholder="Что видно до и после перехода"></label>
+<div class="row"><button class="go" id="save" disabled>Сохранить кадр</button><button id="saved">Мои кадры</button></div><div id="msg" role="status"></div><div id="marks"></div>
+<small>Сохранение в этом браузере. Перед сменой устройства скачайте JSON. Повторное сохранение заменяет оценку выбранного кадра.</small></section></div></main>
+<section class="box" id="dict"><h2>Указатель РЖЯ</h2><p>Ссылки подобраны по названиям. Описание относится к варианту из источника. Допустимость конкретной руки требует отдельного подтверждения.</p>
+<div class="row"><input id="search" placeholder="Слово или буква"><select id="filter"><option value="all">Все метки</option><option value="letter">Буквы</option><option value="no">Без источника</option><option value="desc">Есть описание</option><option value="both">Обе стороны в данных</option></select><b id="total"></b></div><p>Для train показаны число роликов и число записей с преобладанием стороны Pose 0 / 1 / без вывода. Это наблюдения детектора, не правило РЖЯ.</p><div id="entries"></div></section>
+<script>
+const $=id=>document.getElementById(id),v=$('video'),ctx=$('canvas').getContext('2d'),key='signscope.manual.v1';
+const exposed=new Set(JSON.parse(localStorage.getItem(key+'-seen')||'[]'));let queue=[],dict=[],clip,times,record,idx=0,turn=0,reverse=false,raf,notes=JSON.parse(localStorage.getItem(key)||'{}');
+const get=async url=>{let r=await fetch(url);if(!r.ok)throw Error((await r.json()).detail);return r.json()};
+for(let id of ['h0','h1'])for(let [a,b] of [['unknown','Неясно'],['absent','Нет'],['left','Левая'],['right','Правая']])$(id).add(new Option(b,a));
+function links(el,row){el.replaceChildren();for(let [title,url] of row?.links||[]){let a=document.createElement('a');a.textContent=title;a.href=url;a.target='_blank';a.rel='noopener';el.append(a)}}
+function catalog(){
+ let q=$('search').value.trim(),f=$('filter').value;
+ let rows=dict.filter(x=>(q.length===1?x.label.startsWith(q):x.label.toLowerCase().includes(q.toLowerCase()))&&({all:true,no:!x.links.length,letter:x.kind==='буква',desc:x.links.some(a=>a[0]==='Описание'),both:x.H0*x.H1>0})[f]);
+ $('total').textContent=rows.length+' из '+dict.length;$('entries').replaceChildren();
+ for(let r of rows){
+ let line=document.createElement('div');line.className='line';line.innerHTML='<div><strong></strong><br><small></small></div><div></div><div></div>';
+ line.querySelector('strong').textContent=r.label;line.querySelector('small').textContent=r.status+' · '+r.train+' · '+[r.H0,r.H1,r.unclear].join('/');
+ links(line.children[1],r);line.lastChild.textContent=r.rule||'Правило руки не установлено';
+ for(let uid of r.examples){let a=document.createElement('a');a.href='/review?clip='+uid;a.textContent='↗ '+uid.slice(0,6);line.children[1].append(a)}
+ $('entries').append(line)
+ }}
+$('search').oninput=$('filter').onchange=catalog;
+function stop(){v.pause();cancelAnimationFrame(raf);$('play').textContent='▶ Пуск'}
+function draw(i,seek=true){
+ if(!times)return;
+ i=Math.max(0,Math.min(times.length-1,i));$('seek').value=i;if(seek)v.currentTime=times[i]+.0001;
+ $('frame').textContent='Кадр '+i+' / '+(times.length-1);
+ let w=Math.min(430,530*clip.aspect),h=w/clip.aspect;ctx.clearRect(0,0,430,530);
+ function paint(pts,seq,color){
+ ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=2;ctx.beginPath();
+ for(let j of seq){let [x,y]=pts[j];x=215+(x-.5)*w;y=265+(y-.5)*h;ctx.lineTo(x,y);ctx.fillRect(x-2,y-2,4,4)}ctx.stroke()}
+ if(clip.masks[i][2])paint(clip.pose[i],[15,13,11,12,14,16],'#93b3bf');
+ for(let j=0;j<2;j++)if(clip.masks[i][j])for(let k=1;k<=17;k+=4)paint(clip.hands[i][j],[0,k,k+1,k+2,k+3],j?'#ffb467':'#69edd0');
+ let x=notes[record.uid]?.frames?.[i];
+ for(let id of ['event','h0','h1','note'])$(id).value=x?.[id]??(id==='note'?'':id==='event'||clip.masks[i][id==='h0'?0:1]?'unknown':'absent');
+ $('msg').textContent=x?'Кадр уже размечен':'';
+}
+function orientation(){v.style.transform=$('canvas').style.transform=reverse?'scaleX(-1)':'';$('hint').textContent=reverse?'Показано отражение. Для сохранения вернитесь к оригиналу.':'Исходная ориентация · бирюзовый H0 / оранжевый H1';$('mirror').textContent=reverse?'Вернуть оригинал':'Отразить для сравнения';$('save').disabled=reverse||!times}
+async function openRecord(j){
+ const token=++turn;stop();times=null;$('save').disabled=true;$('marks').replaceChildren();$('reveal').open=false;$('refs').replaceChildren();
+ idx=(j+queue.length)%queue.length;record=queue[idx];let u=record.uid;
+ $('name').textContent=record.label+' · '+u.slice(0,8);$('progress').textContent=(idx+1)+' / '+queue.length+' · размечено '+Object.keys(notes).length;
+ try{
+ let [c,t]=await Promise.all([get('/clip/'+u),get('/timing/'+u)]);if(turn!==token)return;
+ clip=c;times=t;v.src='/video/'+u;v.load();$('seek').max=t.length-1;
+ $('orientation').value=notes[u]?.orientation||'unknown';$('why').value=notes[u]?.why||'none';
+ reverse=false;orientation();draw(record.frame);links($('links'),dict.find(r=>r.label===record.label));
+ }catch(e){if(turn===token)$('msg').textContent=e.message}
+}
+$('mirror').onclick=()=>{reverse=!reverse;orientation()};$('prev').onclick=()=>openRecord(idx-1);$('next').onclick=()=>openRecord(idx+1);
+$('unseen').onclick=()=>{let i=queue.findIndex(r=>!notes[r.uid]);if(i>=0)openRecord(i)};
+$('seek').oninput=()=>{stop();draw(+$('seek').value)};
+for(let [id,d] of [['back',-1],['forward',1]])$(id).onclick=()=>{stop();draw(+$('seek').value+d)};
+$('play').onclick=async()=>{if(!times)return;if(!v.paused)return stop();if(v.ended||+$('seek').value===times.length-1)draw(0);
+ await v.play();$('play').textContent='Ⅱ Пауза';function step(){if(!times||v.paused)return;let i=times.findIndex(t=>t>v.currentTime);let j=i<0?times.length-1:i-1;if(j!==+$('seek').value)draw(j,false);raf=requestAnimationFrame(step)}step()};
+v.onended=()=>{stop();if(times)draw(times.length-1,false)};
+$('reveal').ontoggle=async()=>{if(!$('reveal').open)return;const u=record.uid;exposed.add(u);localStorage.setItem(key+'-seen',JSON.stringify([...exposed]));const r=await get('/evidence/'+u);if(record.uid!==u)return;
+ $('refs').textContent='Предположение по фону · '+({direct:'прямо',reflected:'зеркально',unknown:'нет вывода'})[r.proposal];
+ for(let [id,a,b,label] of r.references){let el=document.createElement('div');el.textContent=id.slice(0,8)+' · совпадений прямо / зеркально '+a+' / '+b;let m=document.createElement('video');m.src='/video/'+id;m.controls=true;m.muted=true;el.append(document.createElement('br'),m);$('refs').append(el)}};
+$('save').onclick=()=>{
+ if(!times||reverse)return;stop();
+ const u=record.uid,i=+$('seek').value,orientation=$('orientation').value,why=$('why').value;
+ const x=Object.fromEntries(['h0','h1','event','note'].map(k=>[k,$(k).value]));
+ const fail=t=>$('msg').textContent=t;
+ if(orientation!=='unknown'&&why==='none')return fail('Укажите основание ориентации');
+ if(orientation==='unknown'&&[x.h0,x.h1].some(s=>['left','right'].includes(s)))return fail('Без ориентира оставьте сторону неизвестной');
+ if(x.h0===x.h1&&['left','right'].includes(x.h0))return fail('Два канала назначены одной руке');
+ for(let j=0;j<2;j++)if((x['h'+j]==='absent')===!!clip.masks[i][j])return fail('Проверьте, какой канал виден');
+ const old=notes[u];if(old&&old.orientation!==orientation&&Object.keys(old.frames).some(k=>+k!==i))return fail('Сначала удалите прежние кадры через «Мои кадры»');
+ notes[u]={orientation,why,frames:{...old?.frames,[i]:{...x,seenEvidence:exposed.has(u)}}};localStorage.setItem(key,JSON.stringify(notes));$('msg').textContent='Сохранён кадр '+i;$('saved').click()
+};
+$('saved').onclick=()=>{$('progress').textContent=(idx+1)+' / '+queue.length+' · размечено '+Object.keys(notes).length;const u=record.uid;$('marks').replaceChildren();for(const k of Object.keys(notes[u]?.frames||{})){let b=document.createElement('button');b.textContent='№ '+k;b.onclick=()=>{stop();draw(+k)};let del=document.createElement('button');del.textContent='Удалить № '+k;del.onclick=()=>{if(!confirm('Удалить оценку кадра '+k+'?'))return;delete notes[u].frames[k];if(!Object.keys(notes[u].frames).length)delete notes[u];localStorage.setItem(key,JSON.stringify(notes));$('saved').click();draw(+$('seek').value)};$('marks').append(b,del)}};
+$('export').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,frame_base:0,records:notes},null,2)],{type:'application/json'}));a.download='signscope-labels.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+(async()=>{[queue,dict]=await Promise.all([get('/review-queue'),get('/dictionary')]);catalog();let u=new URLSearchParams(location.search).get('clip');if(u){queue=queue.filter(r=>r.uid!==u);queue.unshift(await get('/review-clip/'+u))}if(queue.length)await openRecord(0);else $('name').textContent='Нет локального каталога';if(location.hash==='#dict')$('dict').scrollIntoView()})();
+</script></html>

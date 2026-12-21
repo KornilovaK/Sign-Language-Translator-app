@@ -2,7 +2,7 @@
 import numpy as np
 
 
-def track(h, p, masks, aspect):
+def track(h, p, masks, aspect, *, conservative=True):
     n = len(h)
     xy = np.array([aspect, 1.])
     hands = h[..., :2] * xy
@@ -33,6 +33,37 @@ def track(h, p, masks, aspect):
         motion = np.minimum(delta*4, 1.8) + .3*np.minimum(fingers, 1)
         cost = np.where(shared, motion, .75*(seen[:-1] ^ seen[1:, order])).sum(1)
         costs.append(cost)
+    if conservative:
+        # Trust temporal continuity over transient side votes. A Pose-only
+        # reversal cannot justify moving a smooth track to another channel.
+        a0, a1 = costs
+        evidence = a0 - a1
+        proposed = evidence > .68
+        complete = seen.all(1)
+        single = seen.sum(1) == 1
+        close = complete & (norm(hands[:,0,0]-hands[:,1,0]) < .21*scale)
+        supported = (single[:-1] & single[1:]) | (complete[:-1] & complete[1:])
+        # Split at occlusions and hand-count changes; never carry an arbitrary
+        # hand assignment from a single hand into a two-hand interval.
+        valid_edge = supported & ~(close[1:] | close[:-1])
+        transitions = proposed & valid_edge
+        result = np.zeros(n, dtype=bool)
+        boundaries = np.r_[0,np.flatnonzero(~valid_edge)+1,n]
+        for start, end in zip(boundaries[:-1], boundaries[1:]):
+            if end-start < 2 or not transitions[start:end-1].any():
+                continue
+            parity = np.r_[False,np.cumsum(transitions[start:end-1]) % 2 == 1]
+            # Score two globally consistent paths. Cap duplicate Pose votes.
+            support = votes[start:end]
+            if not support.any():
+                continue
+            mismatch = (opposite[start:end] != parity[:,None]) & support
+            margin = (support.sum(1)-2*mismatch.sum(1)).clip(-1,1).sum()
+            if margin == 0:
+                continue
+            choice = parity if margin > 0 else ~parity
+            result[start:end] = choice
+        return result
     dp = unary.copy()
     parent = np.zeros((n, 2), dtype=int)
     for t in range(1, n):
