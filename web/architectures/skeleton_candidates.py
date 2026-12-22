@@ -40,6 +40,9 @@ class Attention(TCN):
 
 
 def candidate(name,classes,mean,std):
+    if name in ("graph","adaptive_gcn","multi_gcn"):
+        from architectures.graph_candidates import GraphCandidate
+        return GraphCandidate(classes,mean,std,name)
     model = {'tcn':TCN,'separable':TCN,'bigru':Recurrent,'attention':Attention}[name](classes)
     if name=='separable':
         for block in model.blocks:

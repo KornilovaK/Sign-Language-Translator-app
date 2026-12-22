@@ -27,13 +27,16 @@ def main():
     cpu = next((l.split(':')[-1].strip() for l in Path('/proc/cpuinfo').read_text().splitlines()
                 if l.startswith('model name')),platform.machine()) if Path('/proc/cpuinfo').exists() else platform.machine()
     result = dict(cpu=cpu,torch=torch.__version__,threads=1,frames=lengths.tolist(),models={})
-    for name in ('tcn','separable','bigru','attention'):
+    for name in ('tcn','separable','bigru','attention','graph','adaptive_gcn','multi_gcn'):
         torch.manual_seed(20261220)
         model = candidate(name,len(cfg['labels']),mean,std)
         loss = torch.nn.functional.cross_entropy(model(batch,lengths),target)
         loss.backward()
         assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in model.parameters())
-        assert model.model.input.world.weight.grad.abs().sum()>0
+        if hasattr(model,'project'):
+            assert model.project.weight.grad[:,5:8].abs().sum()>0
+        else:
+            assert model.model.input.world.weight.grad.abs().sum()>0
         torch.optim.AdamW(model.parameters(),lr=.001).step()
         model.eval()
         stats = dict(params=sum(p.numel() for p in model.parameters()))
