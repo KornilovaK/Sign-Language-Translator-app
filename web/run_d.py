@@ -13,18 +13,26 @@ FLAGS = ['--model','tcn','--geometry','--relations','--alpha','0.5','--epochs','
          '--batch','32','--lr','0.001','--weight-decay','0.001','--smoothing','0.1','--seed','20261220']
 
 
-def main(architectures=None):
-    series = 'E' if architectures else 'D'
+def main(architectures=None,series=None):
+    series = series or ('E' if architectures else 'D')
     jobs = tuple(architectures) if architectures else JOBS
     p = argparse.ArgumentParser()
     p.add_argument('--smoke',action='store_true')
     p.add_argument('--only',choices=jobs,nargs='+',default=jobs)
     p.add_argument('--check-val',action='store_true')
     p.add_argument('--test',action='store_true')
+    if series=='F':
+        p.add_argument('--seed',type=int,choices=(20261220,20261221,20261222),default=20261220)
     args = p.parse_args()
+    if series=='F':
+        FLAGS[FLAGS.index('--seed')+1] = str(args.seed)
+        if args.test:
+            p.error('F pilot uses validation only')
     if args.test and (args.smoke or args.check_val or len(args.only)!=1):
         p.error('Use --test --only one ID for one frozen model')
     prepared = DATA/'series-d'
+    if series=='F':
+        prepared = Path(os.environ['SLOVO_F_STORE']).resolve()
     raw = (prepared/'config.json').read_bytes()
     cfg = json.loads(raw)
     assert cfg['series']=='D-v1'
@@ -39,6 +47,8 @@ def main(architectures=None):
             raise RuntimeError('CUDA unavailable')
         print(torch.cuda.get_device_name(),flush=True)
     dest = DATA/'runs'/(series+'_smoke' if args.smoke else series)
+    if series=='F':
+        dest = dest/str(args.seed)
     dest.mkdir(parents=True,exist_ok=True)
     with (dest/'.queue.lock').open('a+b') as handle:
         lock_queue(handle)
@@ -46,7 +56,12 @@ def main(architectures=None):
         results = json.loads(summary.read_bytes()) if summary.exists() else {}
         for job in args.only:
             env = dict(os.environ,SLOVO_D="D6" if architectures else job,SLOVO_SPLIT='v2',PYTHONIOENCODING='utf-8')
-            digest = hashlib.sha256(raw+env['SLOVO_D'].encode()).hexdigest()
+            env.pop('SLOVO_F',None)
+            extra = b''
+            if series=='F':
+                env['SLOVO_F'] = job
+                extra = (DATA/'series-f/config.json').read_bytes()+job.encode()
+            digest = hashlib.sha256(raw+env['SLOVO_D'].encode()+extra).hexdigest()
             path = dest/job
             i = 1
             while path.exists():
@@ -68,6 +83,9 @@ def main(architectures=None):
                     flags = FLAGS.copy()
                     if architectures:
                         flags[1] = job
+                    if series=='F':
+                        flags.remove('--geometry')
+                        flags.remove('--relations')
                     cmd += flags+(['--smoke'] if args.smoke else [])
                 elif args.check_val:
                     cmd += ['--check-val']

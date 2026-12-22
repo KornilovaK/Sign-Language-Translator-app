@@ -1,5 +1,6 @@
 """Train and select on validation only."""
 import argparse
+import os
 import platform
 import numpy as np
 from collections import Counter
@@ -44,7 +45,7 @@ def main():
     parser.add_argument('--alpha',type=float,default=0.,
                         help='Signer balancing: 0 shuffles once, 1 samples signers uniformly')
     parser.add_argument('--smoke',action='store_true')
-    parser.add_argument('--model',choices=tuple(MODELS)+tuple(E_MODELS),default='cnn')
+    parser.add_argument('--model',choices=tuple(MODELS)+tuple(E_MODELS)+tuple([os.environ['SLOVO_F']] if os.getenv('SLOVO_F') else []),default='cnn')
     parser.add_argument('--dynamic',action='store_true')
     parser.add_argument('--geometry',action='store_true')
     parser.add_argument('--smoothing',type=float,default=0.)

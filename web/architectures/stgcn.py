@@ -46,9 +46,9 @@ class GraphBlock(nn.Module):
                                   dilation=(dilation, 1))
         self.dropout = nn.Dropout(0.2)
 
-    def forward(self, x, mask, graph, degree):
+    def forward(self, x, mask, graph, degree, source_weight=None):
         h = self.norm(x).masked_fill(~mask, 0)
-        neighbors = torch.matmul(graph, h) / degree
+        neighbors = torch.matmul(graph, h if source_weight is None else h * source_weight) / degree
         h = self.mix(torch.cat((h, neighbors), -1))
         h = torch.nn.functional.gelu(h).masked_fill(~mask, 0)
         h = self.temporal(h.permute(0, 3, 1, 2)).permute(0, 2, 3, 1)

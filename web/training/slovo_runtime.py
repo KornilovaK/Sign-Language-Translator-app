@@ -1,3 +1,4 @@
+import os
 import hashlib
 import json
 from collections import defaultdict
@@ -6,11 +7,18 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 from torch.nn.utils.rnn import pad_sequence
-from preprocessing.slovo_data import OUT, SERIES_D
+from preprocessing.slovo_data import DATA, OUT, SERIES_D
+
+SERIES_F = os.environ.get('SLOVO_F','')
 
 def config():
     raw=(OUT/'config.json').read_bytes()
-    return json.loads(raw), hashlib.sha256(raw+SERIES_D.encode()).hexdigest()
+    extra = b''
+    if SERIES_F:
+        if SERIES_D!='D6':
+            raise ValueError('F requires D6')
+        extra = (DATA/'series-f/config.json').read_bytes()+SERIES_F.encode()
+    return json.loads(raw), hashlib.sha256(raw+SERIES_D.encode()+extra).hexdigest()
 
 class Sequences(Dataset):
     def __init__(self,part,aug=False,dynamic=False,seed=20261220):
@@ -48,6 +56,9 @@ class Sequences(Dataset):
         x=np.load(path(part+'.npy'),mmap_mode='r')
         off=np.load(path(part+'_offsets.npy'))
         assert len(off)==len(self.rows)+1 and off[-1]==len(x)
+        if SERIES_F:
+            from training.series_f import Repairs
+            self.repairs = Repairs(DATA/'series-f',part)
         self.data=[(x,off)]*(1+copies)
 
     def set_epoch(self, epoch):
@@ -65,6 +76,8 @@ class Sequences(Dataset):
             clip=torch.from_numpy(render(SERIES_D,x[sl],self.fused[sl],self.world[sl],self.flags[sl],self.mean,self.std))
         else:
             clip=torch.from_numpy(x[sl].copy())
+        if SERIES_F:
+            clip = torch.from_numpy(self.repairs.append(clip.numpy(),sl.start,sl.stop))
         if k:
             from training.variants import augment
             rng=np.random.default_rng([self.seed,j,k,self.epoch])

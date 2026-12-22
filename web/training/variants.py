@@ -99,6 +99,14 @@ def build_model(name,classes,geometry=False,dropout=None,relations=False):
     from architectures.slovo_models import MODELS
     from preprocessing.slovo_data import OUT, SERIES_D
     from training.series_e import MODELS as E_MODELS
+    if name.startswith('F'):
+        import os
+        from training.series_f import MODELS as F_MODELS
+        from architectures.confidence_gcn import ConfidenceGCN
+        if os.getenv('SLOVO_F')!=name or SERIES_D!='D6':
+            raise ValueError('Use run_f.py')
+        with np.load(OUT/'stats.npz') as stats:
+            return ConfidenceGCN(classes,stats['mean'],stats['std'],F_MODELS[name])
     if name in E_MODELS:
         if SERIES_D != 'D6' or not geometry or not relations or dropout is not None:
             raise ValueError('Use run_e.py with fixed D6 settings')
