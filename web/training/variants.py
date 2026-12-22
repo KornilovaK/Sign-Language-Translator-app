@@ -97,7 +97,7 @@ class Geometry(nn.Module):
 
 def build_model(name,classes,geometry=False,dropout=None,relations=False):
     from architectures.slovo_models import MODELS
-    from preprocessing.slovo_data import OUT
+    from preprocessing.slovo_data import OUT, SERIES_D
     model=MODELS[name](classes)
     if dropout is not None:
         for layer in model.modules():
@@ -106,4 +106,9 @@ def build_model(name,classes,geometry=False,dropout=None,relations=False):
     if geometry:
         with np.load(OUT/'stats.npz') as stats:
             model=Geometry(model,stats['mean'],stats['std'],relations)
+    if SERIES_D:
+        from training.series_d import WorldInput
+        if name!='tcn' or not geometry or not relations:
+            raise ValueError('Series D requires TCN, geometry and relations')
+        model.model.input=WorldInput(model.model.input)
     return model

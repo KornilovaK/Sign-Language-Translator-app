@@ -6,11 +6,11 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 from torch.nn.utils.rnn import pad_sequence
-from preprocessing.slovo_data import OUT
+from preprocessing.slovo_data import OUT, SERIES_D
 
 def config():
     raw=(OUT/'config.json').read_bytes()
-    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+    return json.loads(raw), hashlib.sha256(raw+SERIES_D.encode()).hexdigest()
 
 class Sequences(Dataset):
     def __init__(self,part,aug=False,dynamic=False,seed=20261220):
@@ -26,6 +26,14 @@ class Sequences(Dataset):
             return p
         self.rows=json.loads(path(part+'.json').read_text(encoding='utf-8'))
         copies=cfg['copies'] if aug and part=='train' else 0
+        if SERIES_D:
+            if cfg.get('series')!='D-v1':
+                raise ValueError('Expected series D data')
+            self.fused,self.world,self.flags = [
+                np.load(path(part+'_'+name+'.npy'),mmap_mode='r') for name in ('fused','world','flags')]
+            for row in self.rows:
+                if SERIES_D!='D0':
+                    row['hand_frames']=row['new_frames' if SERIES_D=='D1' else 'fusion_frames']
         if copies:
             ratios=OUT/'train_aspects.json'
             if not ratios.exists():
@@ -34,6 +42,7 @@ class Sequences(Dataset):
             self.aspect_digest=hashlib.sha256(raw).hexdigest()
             lookup=json.loads(raw)
             self.aspects=[lookup[r['video_id']] for r in self.rows]
+        if copies or SERIES_D:
             with np.load(path('stats.npz')) as stats:
                 self.mean,self.std=stats['mean'],stats['std']
         x=np.load(path(part+'.npy'),mmap_mode='r')
@@ -50,7 +59,12 @@ class Sequences(Dataset):
     def __getitem__(self,i):
         k,j=divmod(i,len(self.rows))
         x,off=self.data[k]
-        clip=torch.from_numpy(x[off[j]:off[j+1]].copy())
+        sl=slice(off[j],off[j+1])
+        if SERIES_D:
+            from training.series_d import render
+            clip=torch.from_numpy(render(SERIES_D,x[sl],self.fused[sl],self.world[sl],self.flags[sl],self.mean,self.std))
+        else:
+            clip=torch.from_numpy(x[sl].copy())
         if k:
             from training.variants import augment
             rng=np.random.default_rng([self.seed,j,k,self.epoch])

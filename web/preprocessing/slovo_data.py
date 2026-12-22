@@ -13,6 +13,11 @@ VERSION = os.environ.get('SLOVO_SPLIT','v1')
 if VERSION not in ('v1','v2'):
     raise ValueError('SLOVO_SPLIT must be v1 or v2')
 OUT = DATA/'prepared' if VERSION=='v1' else DATA/'balanced-v2/prepared'
+SERIES_D = os.environ.get('SLOVO_D','')
+if SERIES_D:
+    if SERIES_D not in ('D0','D1','D2','D3','D4','D5','D6'):
+        raise ValueError(SERIES_D)
+    OUT = DATA/'series-d'
 PARTS = ('train','val','test')
 MERGE = {'веселый':'весёлый','желтый':'жёлтый'}
 

@@ -11,7 +11,7 @@ from torch.utils.tensorboard import SummaryWriter
 from architectures.slovo_models import MODELS
 from training.variants import build_model, AUGMENTATION
 from training.slovo_runtime import Sequences, collate, config, epoch, log
-from preprocessing.slovo_data import DATA
+from preprocessing.slovo_data import DATA, SERIES_D
 
 def signer_sampler(dataset, alpha, seed):
     """Weight the actual train indices, including all offline augmentation blocks."""
@@ -59,6 +59,7 @@ def main():
     if args.dropout is not None and not 0<=args.dropout<1: parser.error('invalid dropout')
     if min(args.epochs,args.batch,args.threads)<1 or args.lr<=0: parser.error('invalid settings')
     if not 0 <= args.alpha <= 1: parser.error('--alpha must be in [0, 1]')
+    if SERIES_D: args.series_d=SERIES_D
     torch.set_num_threads(args.threads)
     torch.manual_seed(args.seed)
     cfg,digest=config()
