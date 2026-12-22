@@ -9,7 +9,7 @@ STORE = ROOT/'data/slovo-full-study/series-d'
 
 def pack(target):
     files = ['run_d.py','run_overnight.py']
-    for module,names in {'training':'series_d variants train_slovo slovo_runtime evaluate_slovo compare_d',
+    for module,names in {'training':'series_d series_e variants train_slovo slovo_runtime evaluate_slovo compare_d',
                          'architectures':'slovo_models cnn stgcn temporal_pool',
                          'preprocessing':'slovo_data full_slovo_features'}.items():
         files += [f'{module}/{name}.py' for name in ['__init__',*names.split()]]

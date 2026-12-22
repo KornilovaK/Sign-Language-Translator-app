@@ -13,15 +13,17 @@ FLAGS = ['--model','tcn','--geometry','--relations','--alpha','0.5','--epochs','
          '--batch','32','--lr','0.001','--weight-decay','0.001','--smoothing','0.1','--seed','20261220']
 
 
-def main():
+def main(architectures=None):
+    series = 'E' if architectures else 'D'
+    jobs = tuple(architectures) if architectures else JOBS
     p = argparse.ArgumentParser()
     p.add_argument('--smoke',action='store_true')
-    p.add_argument('--only',choices=JOBS,nargs='+',default=JOBS)
+    p.add_argument('--only',choices=jobs,nargs='+',default=jobs)
     p.add_argument('--check-val',action='store_true')
     p.add_argument('--test',action='store_true')
     args = p.parse_args()
     if args.test and (args.smoke or args.check_val or len(args.only)!=1):
-        p.error('Use --test --only Dn for one frozen model')
+        p.error('Use --test --only one ID for one frozen model')
     prepared = DATA/'series-d'
     raw = (prepared/'config.json').read_bytes()
     cfg = json.loads(raw)
@@ -36,15 +38,15 @@ def main():
         if not torch.cuda.is_available():
             raise RuntimeError('CUDA unavailable')
         print(torch.cuda.get_device_name(),flush=True)
-    dest = DATA/'runs'/('D_smoke' if args.smoke else 'D')
+    dest = DATA/'runs'/(series+'_smoke' if args.smoke else series)
     dest.mkdir(parents=True,exist_ok=True)
     with (dest/'.queue.lock').open('a+b') as handle:
         lock_queue(handle)
         summary = dest/'summary.json'
         results = json.loads(summary.read_bytes()) if summary.exists() else {}
         for job in args.only:
-            env = dict(os.environ,SLOVO_D=job,SLOVO_SPLIT='v2',PYTHONIOENCODING='utf-8')
-            digest = hashlib.sha256(raw+job.encode()).hexdigest()
+            env = dict(os.environ,SLOVO_D="D6" if architectures else job,SLOVO_SPLIT='v2',PYTHONIOENCODING='utf-8')
+            digest = hashlib.sha256(raw+env['SLOVO_D'].encode()).hexdigest()
             path = dest/job
             i = 1
             while path.exists():
@@ -54,13 +56,19 @@ def main():
                 i += 1
                 path = dest/f'{job}_retry{i}'
             check = args.check_val or args.test
+            if architectures and path.exists():
+                if json.loads((path/'settings.json').read_bytes())['model'] != job:
+                    raise RuntimeError('Architecture mismatch')
             if check and not path.exists():
                 raise RuntimeError(f'No completed {job}')
             if check or not path.exists():
                 cmd = [sys.executable,'-u','-m','training.evaluate_slovo' if check else 'training.train_slovo',
                        '--run',str(path),'--device',device]
                 if not check:
-                    cmd += FLAGS+(['--smoke'] if args.smoke else [])
+                    flags = FLAGS.copy()
+                    if architectures:
+                        flags[1] = job
+                    cmd += flags+(['--smoke'] if args.smoke else [])
                 elif args.check_val:
                     cmd += ['--check-val']
                 print('Starting',path.name,flush=True)

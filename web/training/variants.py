@@ -98,6 +98,13 @@ class Geometry(nn.Module):
 def build_model(name,classes,geometry=False,dropout=None,relations=False):
     from architectures.slovo_models import MODELS
     from preprocessing.slovo_data import OUT, SERIES_D
+    from training.series_e import MODELS as E_MODELS
+    if name in E_MODELS:
+        if SERIES_D != 'D6' or not geometry or not relations or dropout is not None:
+            raise ValueError('Use run_e.py with fixed D6 settings')
+        from architectures.skeleton_candidates import candidate
+        with np.load(OUT/'stats.npz') as stats:
+            return candidate(E_MODELS[name],classes,stats['mean'],stats['std'])
     model=MODELS[name](classes)
     if dropout is not None:
         for layer in model.modules():

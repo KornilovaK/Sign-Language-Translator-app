@@ -9,6 +9,7 @@ import torch
 from torch.utils.data import DataLoader, Subset, WeightedRandomSampler
 from torch.utils.tensorboard import SummaryWriter
 from architectures.slovo_models import MODELS
+from training.series_e import MODELS as E_MODELS
 from training.variants import build_model, AUGMENTATION
 from training.slovo_runtime import Sequences, collate, config, epoch, log
 from preprocessing.slovo_data import DATA, SERIES_D
@@ -43,7 +44,7 @@ def main():
     parser.add_argument('--alpha',type=float,default=0.,
                         help='Signer balancing: 0 shuffles once, 1 samples signers uniformly')
     parser.add_argument('--smoke',action='store_true')
-    parser.add_argument('--model',choices=MODELS,default='cnn')
+    parser.add_argument('--model',choices=tuple(MODELS)+tuple(E_MODELS),default='cnn')
     parser.add_argument('--dynamic',action='store_true')
     parser.add_argument('--geometry',action='store_true')
     parser.add_argument('--smoothing',type=float,default=0.)
