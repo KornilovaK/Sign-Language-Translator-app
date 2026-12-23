@@ -30,7 +30,7 @@ def interpolate(x):
     r=rotation(a,b)
     t=x[:,:,0,None,None]
     v=Rotation.from_matrix(r).as_rotvec()
-    rt=Rotation.from_rotvec((v[:,None]*t[...,0]).reshape(-1,3)).as_matrix().reshape(-1,3,3,3)
+    rt=Rotation.from_rotvec((v[:,None]*t[...,0]).reshape(-1,3)).as_matrix().reshape(len(x),x.shape[1],3,3)
     ca,cb=[p[:,P].mean(1,keepdims=True) for p in (a,b)]
     local=(1-t)*(a-ca)[:,None]+t*((b-cb)@r.transpose(0,2,1))[:,None]
     return (local@rt+(1-t)*ca[:,None]+t*cb[:,None]).astype('f'),rt.astype('f')
@@ -44,19 +44,21 @@ def constrain(x,q):
     lengths=sum(norm(bones(p)) for p in anchors(x))*.5
     v=bones(q)
     v*= (lengths[:,None]/norm(v).clip(1e-8))[...,None]
-    return np.concatenate([q[:,:,:1],q[:,:,:1]+v.reshape(-1,3,5,4,3).cumsum(3).reshape(v.shape)],2)
+    return np.concatenate([q[:,:,:1],q[:,:,:1]+v.reshape(len(x),x.shape[1],5,4,3).cumsum(3).reshape(v.shape)],2)
 
 
 def train_local(d,idx,k,seed):
     torch.manual_seed(seed)
     x=d['features'][idx]
     q,r=interpolate(x)
+    if k==1:
+        q,r=d["base"][idx],np.eye(3,dtype="f")
     mask=x[:,:,0]>0
     obs=x[mask]
     mu,sd=obs.mean(0),obs.std(0).clip(1e-6)
     z=torch.from_numpy(np.clip((x-mu)/sd,-6,6)*mask[...,None])
-    y=torch.from_numpy(((d['target'][idx]-q)@r.swapaxes(-1,-2)).reshape(len(x),3,63))
-    model=net('mlp' if k==4 else 'tcn')
+    y=torch.from_numpy(((d['target'][idx]-q)@r.swapaxes(-1,-2)).reshape(len(x),x.shape[1],63))
+    model=net('mlp' if k in (1,4) else 'tcn')
     opt=torch.optim.AdamW(model.parameters(),lr=.003)
     rng=np.random.default_rng(seed)
     for _ in range(12):
@@ -73,7 +75,7 @@ def train_local(d,idx,k,seed):
 def residual(pack,x):
     model,mu,sd=pack
     z=np.clip((x-mu)/sd,-6,6)*(x[:,:,0:1]>0)
-    return model(torch.from_numpy(z).transpose(1,2)).transpose(1,2).numpy().reshape(-1,3,21,3)
+    return model(torch.from_numpy(z).transpose(1,2)).transpose(1,2).numpy().reshape(len(x),x.shape[1],21,3)
 
 
 def gate_features(x,p,q):

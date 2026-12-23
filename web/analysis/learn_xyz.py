@@ -7,11 +7,11 @@ ROOT = OUT/'learn-xyz-v1'
 CACHE = ROOT/'controls.npz'
 
 
-def interval(a,trial,l,s,n,aspect,pose,expected=None):
+def interval(a,trial,l,s,n,aspect,pose,expected=None,*,max_gap=3):
     b = l+n
     left,right = trial['world_xyz'][[l-1,b],s]
     img = trial['image_xyz'][l-1:b+1,s]
-    f,preds = predict(left,right,img,aspect,pose[l-1:b+1],s)
+    f,preds = predict(left,right,img,aspect,pose[l-1:b+1],s,max_gap=max_gap)
     base = preds[int(f[1]>=15)]*1000
     target = a['world_xyz'][l:b,s]*1000
     if expected is not None:
@@ -23,7 +23,7 @@ def interval(a,trial,l,s,n,aspect,pose,expected=None):
     feat = np.column_stack([t.ravel(),np.tile(np.r_[f,left.ravel()*1000,right.ravel()*1000],(n,1)),
                             (base-linear).reshape(n,-1),delta.reshape(n,-1)])
     def pad(arr):
-        return np.pad(arr.astype('f'),[(0,3-n)]+[(0,0)]*(arr.ndim-1))
+        return np.pad(arr.astype('f'),[(0,max_gap-n)]+[(0,0)]*(arr.ndim-1))
     return pad(feat),pad(base),pad(target)
 
 

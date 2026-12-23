@@ -10,11 +10,11 @@ FEATURES = ['length','motion','wrist_speed','separation','scale','shape_change',
             'z_change','z_correction','xy_correction','wrist_offset','hand_size','bend']
 
 
-def predict(left,right,image,aspect,pose,side):
+def predict(left,right,image,aspect,pose,side,*,max_gap=3):
     """No world measurements inside the missing interval are accessible here."""
     n = len(image)-2
     t = np.arange(1,n+1)[:,None]/(n+1)
-    base = estimate(left,right,image,aspect,'guided')
+    base = estimate(left,right,image,aspect,'guided',max_gap=max_gap)
     # Regress centred local depth on relative image depth at both boundaries.
     z = image[...,2].astype(float)
     z -= z.mean(1,keepdims=True)

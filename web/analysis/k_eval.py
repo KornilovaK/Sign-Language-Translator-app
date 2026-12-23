@@ -9,11 +9,11 @@ from analysis.recovery_strata import V,R,ci
 
 
 def metrics(p,y,n):
-    mask=np.arange(3)<n[:,None]
+    mask=np.arange(p.shape[1])<n[:,None]
     def avg(x):
         return (x*mask).sum(1)/n
     def angles(v):
-        b=bones(v).reshape(len(v),3,5,4,3)
+        b=bones(v).reshape(len(v),v.shape[1],5,4,3)
         unit=b/norm(b).clip(1e-8)[...,None]
         return np.degrees(np.arccos((unit[:,:,:,:-1]*unit[:,:,:,1:]).sum(-1).clip(-1,1)))
     e=norm(p-y)

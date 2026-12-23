@@ -2,11 +2,11 @@
 import numpy as np
 
 
-def estimate(left, right, image, aspect, method='linear'):
+def estimate(left, right, image, aspect, method='linear', *, max_gap=3):
     """Only observed world endpoints and an image track including endpoints."""
     n = len(image)-2
-    if not 1 <= n <= 3 or aspect <= 0 or image.shape != (n+2,21,3):
-        raise ValueError('expected a bounded 1-3 frame gap')
+    if not 1 <= n <= max_gap or aspect <= 0 or image.shape != (n+2,21,3):
+        raise ValueError(f'expected a bounded 1-{max_gap} frame gap')
     if not all(a.shape==(21,3) and np.isfinite(a).all() for a in (left,right,*image)):
         raise ValueError('invalid landmarks')
     t = np.arange(1,n+1)[:,None,None]/(n+1)
