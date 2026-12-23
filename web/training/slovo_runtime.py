@@ -103,7 +103,7 @@ def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
         with torch.set_grad_enabled(train):
             aux = {}
             if hasattr(model,'supervised'):
-                z,aux = model.supervised(x,l.to(device))
+                z,aux = model.supervised(x,l.to(device),t)
             else:
                 z=model(x,l.to(device))
             losses=torch.nn.functional.cross_entropy(z,t,reduction='none')
@@ -115,7 +115,11 @@ def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
                 for task,value in aux.items():
                     aux_totals['aux_'+task] += value.detach()*len(t)
                 if train:
-                    objective = objective + .3*sum(aux.values())/len(aux)
+                    other = [v for k,v in aux.items() if k!='logos']
+                    if other:
+                        objective = objective + .3*sum(other)/len(other)
+                    if 'logos' in aux:
+                        objective = objective + .1*aux['logos']
             if not torch.isfinite(objective): raise ValueError('nonfinite loss')
             if train:
                 optimizer.zero_grad(set_to_none=True)

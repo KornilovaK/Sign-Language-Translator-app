@@ -6,7 +6,7 @@ from transfer.pack_d import ROOT
 
 
 def pack(target):
-    files = ['run_g.py','run_d.py','run_overnight.py']
+    files = ['training/logos_groups.json','training/logos.py','run_g.py','run_d.py','run_overnight.py']
     modules = {'training':'series_d series_e variants train_slovo slovo_runtime evaluate_slovo compare_g',
                'architectures':'slovo_models cnn stgcn temporal_pool skeleton_candidates multitask',
                'preprocessing':'slovo_data full_slovo_features'}

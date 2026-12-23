@@ -110,7 +110,12 @@ def build_model(name,classes,geometry=False,dropout=None,relations=False):
         if os.getenv('SLOVO_G')!=name or SERIES_D!='D6' or not geometry or not relations:
             raise ValueError('Use run_g.py')
         with np.load(OUT/'stats.npz') as stats:
-            return MultiTask(classes,stats['mean'],stats['std'],name)
+            groups = None
+            if name in ('G5','G6'):
+                import json
+                from training.logos import mapping
+                groups = mapping(json.loads((OUT/'config.json').read_bytes())['labels'])
+            return MultiTask(classes,stats['mean'],stats['std'],name,groups)
     if name.startswith('F'):
         import os
         from training.series_f import MODELS as F_MODELS

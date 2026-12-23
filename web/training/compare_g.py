@@ -2,6 +2,7 @@
 import argparse
 import json
 import numpy as np
+from training.logos import mapping,metrics
 from run_overnight import DATA,save
 from architectures.multitask import MODELS
 
@@ -29,7 +30,7 @@ def compare(smoke=False):
         results[f.parent.name] = np.asarray(by_arm)
         scores[f.parent.name] = {k:runs[k]['best_val'] for k in MODELS}
     if not results:
-        raise ValueError('No complete set G0–G4')
+        raise ValueError('No complete set G0–G6')
     keys,labels = reference
     y = np.array([r[2] for r in keys])
     people,g = np.unique([r[1] for r in keys],return_inverse=True)
@@ -47,8 +48,11 @@ def compare(smoke=False):
     draws = np.array([macro(w[g]).mean(0) for w in
                       rng.multinomial(n,np.ones(n)/n,50 if smoke else 2000)])
     out = dict(seeds=list(results),order=list(MODELS),metrics=scores,comparisons={})
+    groups = mapping(labels)
+    out['logos'] = {seed:{arm:metrics(y,p,groups) for arm,p in zip(MODELS,values)}
+                    for seed,values in results.items()}
     for j in range(1,len(MODELS)):
-        for i in ([0,1,2,3] if j==4 else [0]):
+        for i in {4:[0,1,2,3],6:[0,4,5]}.get(j,[0]):
             gain = (pred[:,j]==y).astype(int)-(pred[:,i]==y).astype(int)
             delta = 100*(point[:,j]-point[:,i])
             out['comparisons'][f'G{j}-G{i}'] = dict(

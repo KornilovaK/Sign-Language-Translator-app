@@ -6,7 +6,8 @@ from architectures.temporal_pool import temporal_pool
 from architectures.skeleton_candidates import candidate
 
 TASKS = ('shape','motion','relation')
-MODELS = {'G0':(), 'G1':TASKS[:1], 'G2':TASKS[1:2], 'G3':TASKS[2:], 'G4':TASKS}
+MODELS = {'G0':(), 'G1':TASKS[:1], 'G2':TASKS[1:2], 'G3':TASKS[2:], 'G4':TASKS,
+          'G5':('logos',), 'G6':TASKS+('logos',)}
 
 
 def targets(x,lengths,mean,std):
@@ -40,7 +41,7 @@ def targets(x,lengths,mean,std):
 
 
 class MultiTask(nn.Module):
-    def __init__(self,classes,mean,std,arm):
+    def __init__(self,classes,mean,std,arm,groups=None):
         super().__init__()
         self.backbone = candidate('tcn',classes,mean,std)
         self.tasks = MODELS[arm]
@@ -49,18 +50,31 @@ class MultiTask(nn.Module):
         # All arms share the same RNG progression, including dropout.
         self.heads = nn.ModuleDict({k:nn.Linear(128,d) for k,d in zip(TASKS,(10,4,1))})
 
+        if 'logos' in self.tasks:
+            if groups is None or len(groups)!=classes:
+                raise ValueError('Expected one Logos mapping per Slovo label')
+            self.register_buffer('groups',torch.tensor(groups,dtype=torch.long))
+            with torch.random.fork_rng(devices=[]):
+                self.heads['logos'] = nn.Linear(8*128,max(groups)+1)
+
     def forward(self,x,lengths):
         return self.backbone(x,lengths)
 
-    def supervised(self,x,lengths):
+    def supervised(self,x,lengths,y=None):
         pooled = self.backbone(x,lengths,return_features=True)
         logits = self.backbone.model.head(pooled)
         losses = {}
-        if self.tasks:
+        if 'shape' in self.tasks or 'motion' in self.tasks or 'relation' in self.tasks:
             labels = targets(x,lengths,self.mean,self.std)
             for task in self.tasks:
+                if task=='logos':
+                    continue
                 truth,mask = labels[task]
                 pred = self.heads[task](pooled)
                 error = F.smooth_l1_loss(pred,truth,reduction='none',beta=.2)
                 losses[task] = (error*mask).sum()/mask.sum().clamp_min(1)
+        if 'logos' in self.tasks:
+            target = self.groups[y]
+            scores = self.heads['logos'](pooled.flatten(1))
+            losses['logos'] = F.cross_entropy(scores,target,ignore_index=-1,reduction='sum')/(target>=0).sum().clamp_min(1)
         return logits,losses

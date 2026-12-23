@@ -29,8 +29,9 @@ class TestG(unittest.TestCase):
     def test_ablation(self):
         for arm in MODELS:
             torch.manual_seed(581)
-            net = MultiTask(9,*self.stats,arm).eval()
-            logits,aux = net.supervised(self.x,self.l)
+            net = MultiTask(9,*self.stats,arm,[0,0,1,2,3,4,5,6,-1]).eval()
+            y = torch.tensor([0,8])
+            logits,aux = net.supervised(self.x,self.l,y)
             if arm=='G0':
                 ref = logits.detach()
             torch.testing.assert_close(logits,ref)
@@ -42,7 +43,14 @@ class TestG(unittest.TestCase):
             if aux:
                 x = self.x.clone()
                 x[0,7:] = 50
-                _,other = net.supervised(x,self.l)
+                _,other = net.supervised(x,self.l,y)
                 torch.testing.assert_close(aux,other)
-                _,empty = net.supervised(torch.zeros_like(x),self.l)
+                _,empty = net.supervised(torch.zeros_like(x),self.l,torch.tensor([8,8]))
                 self.assertTrue(all(v.item()==0 for v in empty.values()))
+
+    def test_logo_metrics(self):
+        from training.logos import metrics
+        import numpy as np
+        r = metrics(np.array([0,1,2,2,3]),np.array([0,0,1,3,3]),[0,0,1,-1])
+        self.assertEqual((r['mapped'],r['errors'],r['within'],r['unmapped_predictions']),(4,3,1,1))
+        self.assertEqual(r['group_top1'],.5)
