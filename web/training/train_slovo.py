@@ -70,6 +70,9 @@ def main():
     train=Sequences('train',not args.no_aug,args.dynamic,args.seed)
     source=train
     args.augmentation=AUGMENTATION if not args.no_aug else 'none'
+    if os.getenv('SLOVO_RT'):
+        args.rt=os.environ['SLOVO_RT']
+        args.augmentation+=' / '+args.rt
     args.aspect_digest=getattr(train,'aspect_digest',None)
     val=Sequences('val')
     counts=torch.bincount(torch.tensor([r['target'] for r in train.rows]),minlength=len(labels))
@@ -115,6 +118,10 @@ def main():
                 opt.param_groups[0]['lr']=args.lr*(1+math.cos(math.pi*phase))/2
             start=time.monotonic()
             tr,_=epoch(model,train_loader,labels,args.device,weights,opt,args.smoothing)
+            if getattr(source,'damage',None):
+                for key in ('one','empty','frames'):
+                    tr['damage_'+key]=source.damage_counts[key]
+                tr['damage_rate']=(tr['damage_one']+tr['damage_empty'])/tr['samples']
             tr['alpha']=args.alpha
             tr['lr']=opt.param_groups[0]['lr']
             log(writer,'train',step,tr)

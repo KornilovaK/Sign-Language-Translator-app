@@ -16,6 +16,8 @@ REPAIR_DIR = DATA/('series-h' if SERIES_F.startswith('H') else 'series-f')
 def config():
     raw=(OUT/'config.json').read_bytes()
     extra = b''
+    if os.getenv('SLOVO_RT'):
+        extra=(DATA/'series-rt/profile.json').read_bytes()+os.environ['SLOVO_RT'].encode()+b'-v1'
     if SERIES_F:
         if SERIES_D!='D6':
             raise ValueError('F requires D6')
@@ -28,7 +30,7 @@ class Sequences(Dataset):
     def __init__(self,part,aug=False,dynamic=False,seed=20261220):
         self.dynamic=dynamic and part=='train' and aug
         self.seed=seed
-        self.epoch=0
+        self.set_epoch(0)
         cfg,_=config()
         def path(name):
             p=OUT/name
@@ -63,9 +65,18 @@ class Sequences(Dataset):
         if SERIES_F:
             from training.series_f import Repairs
             self.repairs = Repairs(REPAIR_DIR,part)
+        self.damage=None
+        if copies and os.getenv('SLOVO_RT'):
+            from training.rt_damage import Damage
+            if SERIES_D!='D6' or SERIES_F:
+                raise ValueError('RT requires unmodified D6')
+            profile=json.loads((DATA/'series-rt/profile.json').read_bytes())
+            self.damage=Damage(os.environ['SLOVO_RT'],profile,self.mean,self.std)
         self.data=[(x,off)]*(1+copies)
 
     def set_epoch(self, epoch):
+        self.damage_epoch=epoch
+        self.damage_counts=defaultdict(int)
         self.epoch=epoch if self.dynamic else 0
 
     def __len__(self):
@@ -86,6 +97,13 @@ class Sequences(Dataset):
             from training.variants import augment
             rng=np.random.default_rng([self.seed,j,k,self.epoch])
             clip=augment(clip,self.mean,self.std,rng,self.aspects[j])
+            if self.damage and self.rows[j]['label']!='no_event':
+                gen=np.random.default_rng([self.seed,j,k,self.damage_epoch,712])
+                event=self.damage(clip,gen)
+                if event:
+                    kind,n=event
+                    self.damage_counts[kind]+=1
+                    self.damage_counts['frames']+=n
         return clip,self.rows[j]
 
 def collate(batch):
