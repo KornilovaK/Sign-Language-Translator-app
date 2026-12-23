@@ -119,6 +119,12 @@ def build_model(name,classes,geometry=False,dropout=None,relations=False):
     if name.startswith(('F','H')):
         import os
         from training.series_f import MODELS as F_MODELS,H_MODELS
+        if name.startswith('HT'):
+            from architectures.confidence_transformer import transformer
+            if os.getenv('SLOVO_F')!=name or SERIES_D!='D6' or not geometry or not relations:
+                raise ValueError('Use run_ht.py')
+            with np.load(OUT/'stats.npz') as stats:
+                return transformer(name,classes,stats['mean'],stats['std'])
         if name.startswith('H'):
             F_MODELS = H_MODELS
         from architectures.confidence_gcn import ConfidenceGCN

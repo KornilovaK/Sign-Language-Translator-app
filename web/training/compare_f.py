@@ -10,6 +10,8 @@ from training.series_f import MODELS
 def compare(smoke=False,series='F'):
     from training.series_f import H_MODELS
     models = H_MODELS if series=='H' else MODELS
+    if series=='HT':
+        from architectures.confidence_transformer import MODES as models
     root = DATA/'runs'/(series+'_smoke' if smoke else series)
     from pathlib import Path
     import os
@@ -20,7 +22,7 @@ def compare(smoke=False,series='F'):
     rows = json.loads((store/'val.json').read_bytes())
     off = np.load(store/'val_offsets.npy')
     touched = np.zeros(len(rows),bool)
-    with np.load(DATA/f'series-{series.lower()}/val.npz') as z:
+    with np.load(DATA/('series-h' if series=='HT' else 'series-'+series.lower())/'val.npz') as z:
         touched[np.searchsorted(off,z['frames'],'right')-1] = True
     if smoke:
         rows,touched = rows[:64],touched[:64]
@@ -47,13 +49,14 @@ def compare(smoke=False,series='F'):
         support = np.bincount(y,weights=w,minlength=k)
         def f1(p):
             denom = support+np.bincount(p,weights=w,minlength=k)
-            return (2*np.bincount(y,weights=w*(p==y),minlength=k)/np.maximum(denom,1)).mean()
+            return (2*np.bincount(y,weights=w*(p==y),minlength=k)/np.maximum(denom,1e-15)).mean()
         return np.array([[f1(p) for p in seed] for seed in a])
     point = macro(np.ones(len(y)))
     rng = np.random.default_rng(581)
     count = groups.max()+1
     draws = np.array([macro(w[groups]).mean(0) for w in
-                      rng.multinomial(count,np.ones(count)/count,50 if smoke else 2000)])
+                      (rng.exponential(size=(50 if smoke else 2000,count)) if series=='HT' else
+                       rng.multinomial(count,np.ones(count)/count,50 if smoke else 2000))])
     out = dict(seeds=list(results),touched=int(touched.sum()),macro_f1=point.tolist(),
                order=list(models),pairs={})
     for i,j in combinations(range(len(models)),2):
@@ -70,6 +73,6 @@ def compare(smoke=False,series='F'):
 if __name__=='__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--smoke',action='store_true')
-    parser.add_argument('--series',choices=['F','H'],default='F')
+    parser.add_argument('--series',choices=['F','H','HT'],default='F')
     args = parser.parse_args()
     compare(args.smoke,args.series)
