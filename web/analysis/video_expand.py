@@ -17,13 +17,13 @@ def schedule():
     return [(r['video_id'], MODES_ALL[i%11]) for i,r in enumerate(rows[:6600])]
 
 
-def process(job):
+def process(job,dest=DEST):
     try:
         if job[1] in ext.EXTRA:
-            ext.DEST = DEST
+            ext.DEST = dest
             ext.replay(job)
         else:
-            replay(job,DEST)
+            replay(job,dest)
         return None
     except Exception as exc:
         return [*job,str(exc)]

@@ -9,8 +9,8 @@ from analysis.loss_model import norm,align,onset
 from analysis.xyz_curves import report
 
 
-def collect(partial=False):
-    jobs = dict(schedule())
+def collect(partial=False, *, extra=None, tag=None, folder=DEST):
+    jobs = dict(schedule()) if extra is None else dict(extra)
     rows = json.loads((OUT/'manifest.json').read_bytes())['rows']
     people = {r['video_id']:r['signer'] for r in rows[3000:] if r['split']=='train'}
     assert set(jobs)<=people.keys()
@@ -19,7 +19,7 @@ def collect(partial=False):
     for path in sorted((DATA/'features').glob('*/*.npz')):
         with np.load(path) as z:
             ids = z['video_id'].tolist()
-            subset = [(i,u) for i,u in enumerate(ids) if u in jobs and (DEST/f'{u}-{jobs[u]}.npz').exists()]
+            subset = [(i,u) for i,u in enumerate(ids) if u in jobs and (folder/f'{u}-{jobs[u]}.npz').exists()]
             if not subset:
                 continue
             off,p,m,w,h,x,y = [z[k] for k in ('offsets','pose','masks','width','height','h0','h1')]
@@ -43,7 +43,7 @@ def collect(partial=False):
             a = apply(seen)
             counts['clips']+=1
             for condition in (mode,'clean'):
-                file = DEST/f'{uid}-{condition}.npz'
+                file = folder/f'{uid}-{condition}.npz'
                 if not file.exists():
                     continue
                 with np.load(file) as z:
@@ -67,9 +67,9 @@ def collect(partial=False):
                     if (trial['source'][l:b,s]==2).all():
                         records.append((uid,people[uid],'video',mode,l,s,n,*interval(a,trial,l,s,n,aspect,pose)))
                         counts['accepted']+=1
-    if not partial and (jobs or counts['controls']!=220):
+    if not partial and (jobs or (extra is None and counts['controls']!=220)):
         raise RuntimeError('Incomplete video replay')
-    tag = 'partial' if partial else 'expanded'
+    tag = tag or ('partial' if partial else 'expanded')
     d = dict(zip('uid signer kind mode start side length features base target'.split(),map(np.asarray,zip(*records))))
     counts['ids'] = len(set(d['signer']))
     counts['contributing_clips'] = len(set(d['uid']))
