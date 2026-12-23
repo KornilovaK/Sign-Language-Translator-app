@@ -11,13 +11,15 @@ from preprocessing.slovo_data import DATA, OUT, SERIES_D
 
 SERIES_F = os.environ.get('SLOVO_F','')
 
+REPAIR_DIR = DATA/('series-h' if SERIES_F.startswith('H') else 'series-f')
+
 def config():
     raw=(OUT/'config.json').read_bytes()
     extra = b''
     if SERIES_F:
         if SERIES_D!='D6':
             raise ValueError('F requires D6')
-        extra = (DATA/'series-f/config.json').read_bytes()+SERIES_F.encode()
+        extra = (REPAIR_DIR/'config.json').read_bytes()+SERIES_F.encode()
     if os.getenv("SLOVO_G"):
         extra = os.environ["SLOVO_G"].encode()
     return json.loads(raw), hashlib.sha256(raw+SERIES_D.encode()+extra).hexdigest()
@@ -60,7 +62,7 @@ class Sequences(Dataset):
         assert len(off)==len(self.rows)+1 and off[-1]==len(x)
         if SERIES_F:
             from training.series_f import Repairs
-            self.repairs = Repairs(DATA/'series-f',part)
+            self.repairs = Repairs(REPAIR_DIR,part)
         self.data=[(x,off)]*(1+copies)
 
     def set_epoch(self, epoch):

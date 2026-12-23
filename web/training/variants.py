@@ -116,9 +116,11 @@ def build_model(name,classes,geometry=False,dropout=None,relations=False):
                 from training.logos import mapping
                 groups = mapping(json.loads((OUT/'config.json').read_bytes())['labels'])
             return MultiTask(classes,stats['mean'],stats['std'],name,groups)
-    if name.startswith('F'):
+    if name.startswith(('F','H')):
         import os
-        from training.series_f import MODELS as F_MODELS
+        from training.series_f import MODELS as F_MODELS,H_MODELS
+        if name.startswith('H'):
+            F_MODELS = H_MODELS
         from architectures.confidence_gcn import ConfidenceGCN
         if os.getenv('SLOVO_F')!=name or SERIES_D!='D6':
             raise ValueError('Use run_f.py')

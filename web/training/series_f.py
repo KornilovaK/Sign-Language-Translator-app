@@ -6,11 +6,14 @@ import numpy as np
 MODELS = dict(zip(('F0','F1','F2','F3','F4'),('measured','all','hard','soft','weighted')))
 
 
+H_MODELS={'H0':'measured','H3':'all','H4':'hard','H5':'soft','H5w':'weighted'}
+
+
 class Repairs:
     def __init__(self,root,part):
         cfg = json.loads((root/'config.json').read_bytes())
         path = root/f'{part}.npz'
-        if cfg['version']!='F1' or hashlib.sha256(path.read_bytes()).hexdigest()!=cfg['hashes'][path.name]:
+        if cfg['version']!=('H1' if root.name=='series-h' else 'F1') or hashlib.sha256(path.read_bytes()).hexdigest()!=cfg['hashes'][path.name]:
             raise ValueError('Changed F data')
         with np.load(path) as z:
             self.frames,self.slots,self.xyz,self.conf = [z[k] for k in ('frames','slots','xyz','confidence')]

@@ -21,17 +21,17 @@ def main(architectures=None,series=None):
     p.add_argument('--only',choices=jobs,nargs='+',default=jobs)
     p.add_argument('--check-val',action='store_true')
     p.add_argument('--test',action='store_true')
-    if series in ('F','G'):
+    if series in ('F','G','H'):
         p.add_argument('--seed',type=int,choices=(20261220,20261221,20261222),default=20261220)
     args = p.parse_args()
-    if series in ('F','G'):
+    if series in ('F','G','H'):
         FLAGS[FLAGS.index('--seed')+1] = str(args.seed)
         if args.test:
             p.error('Pilot uses validation only')
     if args.test and (args.smoke or args.check_val or len(args.only)!=1):
         p.error('Use --test --only one ID for one frozen model')
     prepared = DATA/'series-d'
-    if series in ('F','G'):
+    if series in ('F','G','H'):
         prepared = Path(os.environ[f'SLOVO_{series}_STORE']).resolve()
     raw = (prepared/'config.json').read_bytes()
     cfg = json.loads(raw)
@@ -47,7 +47,7 @@ def main(architectures=None,series=None):
             raise RuntimeError('CUDA unavailable')
         print(torch.cuda.get_device_name(),flush=True)
     dest = DATA/'runs'/(series+'_smoke' if args.smoke else series)
-    if series in ('F','G'):
+    if series in ('F','G','H'):
         dest = dest/str(args.seed)
     dest.mkdir(parents=True,exist_ok=True)
     with (dest/'.queue.lock').open('a+b') as handle:
@@ -62,9 +62,14 @@ def main(architectures=None,series=None):
             if series=='G':
                 env['SLOVO_G'] = job
                 extra = job.encode()
-            if series=='F':
+            if series in ('F','H'):
                 env['SLOVO_F'] = job
-                extra = (DATA/'series-f/config.json').read_bytes()+job.encode()
+                config = DATA/f'series-{series.lower()}/config.json'
+                if series=='H':
+                    env['SLOVO_F_STORE'] = str(prepared)
+                    if json.loads(config.read_bytes())['store']!=hashlib.sha256(raw).hexdigest():
+                        raise ValueError('H requires the matching E/D frame store')
+                extra = config.read_bytes()+job.encode()
             digest = hashlib.sha256(raw+env['SLOVO_D'].encode()+extra).hexdigest()
             path = dest/job
             i = 1
@@ -87,7 +92,7 @@ def main(architectures=None,series=None):
                     flags = FLAGS.copy()
                     if architectures:
                         flags[1] = job
-                    if series=='F':
+                    if series in ('F','H'):
                         flags.remove('--geometry')
                         flags.remove('--relations')
                     cmd += flags+(['--smoke'] if args.smoke else [])

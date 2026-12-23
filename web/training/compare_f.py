@@ -7,18 +7,20 @@ from run_overnight import DATA,save
 from training.series_f import MODELS
 
 
-def compare(smoke=False):
-    root = DATA/'runs'/('F_smoke' if smoke else 'F')
+def compare(smoke=False,series='F'):
+    from training.series_f import H_MODELS
+    models = H_MODELS if series=='H' else MODELS
+    root = DATA/'runs'/(series+'_smoke' if smoke else series)
     from pathlib import Path
     import os
     stores = [DATA/'series-d']+ [DATA.parents[2]/folder/'data/slovo-full-study/series-d' for folder in ('Slovo-E','Slovo-D')]
-    if os.getenv('SLOVO_F_STORE'):
-        stores.insert(0,Path(os.environ['SLOVO_F_STORE']))
+    if os.getenv(f'SLOVO_{series}_STORE'):
+        stores.insert(0,Path(os.environ[f'SLOVO_{series}_STORE']))
     store = next(p for p in stores if (p/'config.json').exists())
     rows = json.loads((store/'val.json').read_bytes())
     off = np.load(store/'val_offsets.npy')
     touched = np.zeros(len(rows),bool)
-    with np.load(DATA/'series-f/val.npz') as z:
+    with np.load(DATA/f'series-{series.lower()}/val.npz') as z:
         touched[np.searchsorted(off,z['frames'],'right')-1] = True
     if smoke:
         rows,touched = rows[:64],touched[:64]
@@ -28,10 +30,10 @@ def compare(smoke=False):
     results = {}
     for f in sorted(root.glob('*/summary.json')):
         runs = json.loads(f.read_bytes())
-        if not MODELS.keys()<=runs.keys():
+        if not models.keys()<=runs.keys():
             continue
         preds = []
-        for name in MODELS:
+        for name in models:
             path = f.parent/runs[name]['path']
             pred = json.loads((path/'best_val.json').read_bytes())['predictions']
             assert ids==[p['video_id'] for p in pred] and np.array_equal(y,[p['target'] for p in pred])
@@ -53,11 +55,11 @@ def compare(smoke=False):
     draws = np.array([macro(w[groups]).mean(0) for w in
                       rng.multinomial(count,np.ones(count)/count,50 if smoke else 2000)])
     out = dict(seeds=list(results),touched=int(touched.sum()),macro_f1=point.tolist(),
-               order=list(MODELS),pairs={})
-    for i,j in combinations(range(len(MODELS)),2):
+               order=list(models),pairs={})
+    for i,j in combinations(range(len(models)),2):
         win = (a[:,i]!=y)&(a[:,j]==y)
         loss = (a[:,i]==y)&(a[:,j]!=y)
-        out['pairs'][f'F{j}-F{i}'] = dict(delta_pp=((point[:,j]-point[:,i])*100).tolist(),
+        out['pairs'][f'{list(models)[j]}-{list(models)[i]}'] = dict(delta_pp=((point[:,j]-point[:,i])*100).tolist(),
             ci_pp=np.percentile((draws[:,j]-draws[:,i])*100,[2.5,97.5]).tolist(),
             gained=win[:,touched].sum(1).tolist(),lost=loss[:,touched].sum(1).tolist(),
             unaffected_net=(win[:,~touched].sum(1)-loss[:,~touched].sum(1)).tolist())
@@ -68,4 +70,6 @@ def compare(smoke=False):
 if __name__=='__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--smoke',action='store_true')
-    compare(parser.parse_args().smoke)
+    parser.add_argument('--series',choices=['F','H'],default='F')
+    args = parser.parse_args()
+    compare(args.smoke,args.series)
