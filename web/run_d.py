@@ -21,17 +21,17 @@ def main(architectures=None,series=None):
     p.add_argument('--only',choices=jobs,nargs='+',default=jobs)
     p.add_argument('--check-val',action='store_true')
     p.add_argument('--test',action='store_true')
-    if series in ('F','G','H','HT','RT'):
+    if series in ('F','G','H','HT','RT','GT'):
         p.add_argument('--seed',type=int,choices=(20261220,20261221,20261222),default=20261220)
     args = p.parse_args()
-    if series in ('F','G','H','HT','RT'):
+    if series in ('F','G','H','HT','RT','GT'):
         FLAGS[FLAGS.index('--seed')+1] = str(args.seed)
         if args.test:
             p.error('Pilot uses validation only')
     if args.test and (args.smoke or args.check_val or len(args.only)!=1):
         p.error('Use --test --only one ID for one frozen model')
     prepared = DATA/'series-d'
-    if series in ('F','G','H','HT','RT'):
+    if series in ('F','G','H','HT','RT','GT'):
         prepared = Path(os.environ[f'SLOVO_{series}_STORE']).resolve()
     raw = (prepared/'config.json').read_bytes()
     cfg = json.loads(raw)
@@ -47,7 +47,7 @@ def main(architectures=None,series=None):
             raise RuntimeError('CUDA unavailable')
         print(torch.cuda.get_device_name(),flush=True)
     dest = DATA/'runs'/(series+'_smoke' if args.smoke else series)
-    if series in ('F','G','H','HT','RT'):
+    if series in ('F','G','H','HT','RT','GT'):
         dest = dest/str(args.seed)
     dest.mkdir(parents=True,exist_ok=True)
     with (dest/'.queue.lock').open('a+b') as handle:
@@ -68,7 +68,10 @@ def main(architectures=None,series=None):
                     raise ValueError('RT requires matching D6 data')
                 env.update(SLOVO_RT=job,SLOVO_SSL_STORE=str(prepared))
                 extra = profile+job.encode()+b'-v1'
-            if series=='G':
+            if series=='GT':
+                env.pop('SLOVO_SSL_STORE',None)
+                env['SLOVO_G_STORE']=str(prepared)
+            if series in ('G','GT'):
                 env['SLOVO_G'] = job
                 extra = job.encode()
             if series in ('F','H','HT'):
@@ -99,7 +102,7 @@ def main(architectures=None,series=None):
                        '--run',str(path),'--device',device]
                 if not check:
                     flags = FLAGS.copy()
-                    if series in ('HT','RT'):
+                    if series in ('HT','RT','GT'):
                         flags[flags.index('--epochs')+1] = '80'
                     if architectures:
                         flags[1] = 'E2' if series=='RT' else job

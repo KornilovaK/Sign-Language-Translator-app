@@ -111,10 +111,13 @@ def build_model(name,classes,geometry=False,dropout=None,relations=False):
             raise ValueError('Use run_g.py')
         with np.load(OUT/'stats.npz') as stats:
             groups = None
-            if name in ('G5','G6'):
+            if name in ('G5','G6','GT5','GT6','GT9'):
                 import json
                 from training.logos import mapping
                 groups = mapping(json.loads((OUT/'config.json').read_bytes())['labels'])
+            if name.startswith('GT'):
+                from architectures.gt import TransformerTasks
+                return TransformerTasks(classes,stats['mean'],stats['std'],name,groups)
             return MultiTask(classes,stats['mean'],stats['std'],name,groups)
     if name.startswith(('F','H')):
         import os
