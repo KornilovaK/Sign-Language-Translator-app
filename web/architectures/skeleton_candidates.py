@@ -29,14 +29,16 @@ class Attention(TCN):
             128,4,256,.2,activation='gelu',batch_first=True,norm_first=True) for _ in range(3))
         self.register_buffer('freq',torch.exp(-math.log(10000)*torch.arange(64)/64))
 
-    def forward(self,x,lengths):
+    def forward(self,x,lengths,return_sequence=False):
         time = torch.arange(x.shape[1],device=x.device)
         pad = time[None]>=lengths[:,None]
         angles = time[:,None]*self.freq
         h = self.input(x)+torch.cat([angles.sin(),angles.cos()],dim=1)
         for block in self.blocks:
             h = block(h,src_key_padding_mask=pad)
-        return self.head(temporal_pool(self.norm(h).masked_fill(pad[...,None],0),lengths))
+        sequence = self.norm(h).masked_fill(pad[...,None],0)
+        logits = self.head(temporal_pool(sequence,lengths))
+        return (logits,sequence) if return_sequence else logits
 
 
 def candidate(name,classes,mean,std):

@@ -2,8 +2,9 @@
 import json
 import numpy as np
 
-ARMS = ('RT0','RT3','RT4','RT1','RT2','RT5','RT6')
-DYNAMIC = ('RT5','RT6')
+PAIRED = ('RT7','RT8','RT9')
+ARMS = ('RT0','RT3','RT4','RT6',*PAIRED,'RT1','RT2','RT5')
+DYNAMIC = ('RT5','RT6',*PAIRED)
 
 
 class Damage:
@@ -38,7 +39,7 @@ class Damage:
         starts=np.flatnonzero(prefix[n+2:]-prefix[:-n-2]==n+2)+1
         if not len(starts):
             return None
-        if self.arm in ('RT4','RT6') and force is None:
+        if self.arm in ('RT4','RT6',*PAIRED) and force is None:
             wrists=(a[:,:126]*self.std+self.mean).reshape(len(a),2,21,3)[:,:,0,:2]
             speed=np.linalg.norm(np.diff(wrists,axis=0,prepend=wrists[:1]),axis=-1)
             speed[~(present & np.roll(present,1,axis=0))]=0

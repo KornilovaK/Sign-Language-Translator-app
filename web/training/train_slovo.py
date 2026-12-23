@@ -73,6 +73,10 @@ def main():
     if os.getenv('SLOVO_RT'):
         args.rt=os.environ['SLOVO_RT']
         args.augmentation+=' / '+args.rt
+        from training.rt_aux import CONFIG,TEMPERATURE
+        if args.rt in CONFIG:
+            args.lambda_cr,args.lambda_mr=CONFIG[args.rt]
+            args.temperature=TEMPERATURE
     args.aspect_digest=getattr(train,'aspect_digest',None)
     val=Sequences('val')
     counts=torch.bincount(torch.tensor([r['target'] for r in train.rows]),minlength=len(labels))
@@ -100,7 +104,13 @@ def main():
              device=torch.cuda.get_device_name() if args.device.startswith('cuda') else 'cpu',
              parameters=sum(p.numel() for p in model.parameters()),data_sha256=digest)
     (path/'environment.json').write_text(json.dumps(env,indent=2),encoding='utf8')
-    opt=torch.optim.AdamW(model.parameters(),lr=args.lr,weight_decay=args.weight_decay)
+    paired=None
+    params=list(model.parameters())
+    if hasattr(args,'lambda_cr'):
+        from training.rt_aux import PairedLoss
+        paired=PairedLoss(args.rt).to(args.device)
+        params.extend(paired.parameters())
+    opt=torch.optim.AdamW(params,lr=args.lr,weight_decay=args.weight_decay)
     sampler=signer_sampler(train,args.alpha,args.seed)
     train_loader=DataLoader(train,args.batch,shuffle=sampler is None,sampler=sampler,collate_fn=collate,
                             generator=torch.Generator().manual_seed(args.seed))
@@ -117,7 +127,7 @@ def main():
                 phase=(step-args.warmup-1)/(args.epochs-args.warmup)
                 opt.param_groups[0]['lr']=args.lr*(1+math.cos(math.pi*phase))/2
             start=time.monotonic()
-            tr,_=epoch(model,train_loader,labels,args.device,weights,opt,args.smoothing)
+            tr,_=epoch(model,train_loader,labels,args.device,weights,opt,args.smoothing,paired=paired)
             if getattr(source,'damage',None):
                 for key in ('one','empty','frames'):
                     tr['damage_'+key]=source.damage_counts[key]

@@ -7,7 +7,7 @@ from transfer.pack_d import ROOT
 
 def pack(target):
     files = ['run_rt.py','run_d.py','run_overnight.py']
-    modules = {'training':'series_d series_e rt_damage variants train_slovo slovo_runtime evaluate_slovo compare_rt',
+    modules = {'training':'series_d series_e rt_aux rt_damage variants train_slovo slovo_runtime evaluate_slovo compare_rt',
                'architectures':'slovo_models cnn stgcn temporal_pool skeleton_candidates',
                'preprocessing':'slovo_data full_slovo_features'}
     for package,names in modules.items():

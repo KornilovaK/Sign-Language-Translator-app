@@ -99,18 +99,22 @@ class Sequences(Dataset):
             clip=augment(clip,self.mean,self.std,rng,self.aspects[j])
             if self.damage and self.rows[j]['label']!='no_event':
                 gen=np.random.default_rng([self.seed,j,k,self.damage_epoch,712])
+                from training.rt_damage import PAIRED
+                clean=clip.clone() if self.damage.arm in PAIRED else None
                 event=self.damage(clip,gen)
                 if event:
                     kind,n=event
                     self.damage_counts[kind]+=1
                     self.damage_counts['frames']+=n
+                    if clean is not None:
+                        return clip,dict(self.rows[j],_clean=clean)
         return clip,self.rows[j]
 
 def collate(batch):
     xs,rows=zip(*batch)
     return pad_sequence(xs,batch_first=True),torch.tensor(list(map(len,xs))),torch.tensor([r['target'] for r in rows]),rows
 
-def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
+def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.,paired=None):
     train=optimizer is not None
     model.train(train)
     y,guess,correct5,people,missing=[],[],[],[],[]
@@ -122,7 +126,10 @@ def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
         x,t=x.to(device),t.to(device)
         with torch.set_grad_enabled(train):
             aux = {}
-            if hasattr(model,'supervised'):
+            pair_losses={}
+            if train and paired is not None:
+                z,pair_losses=paired(model,x,l.to(device),rows)
+            elif hasattr(model,'supervised'):
                 z,aux = model.supervised(x,l.to(device),t)
             else:
                 z=model(x,l.to(device))
@@ -140,6 +147,11 @@ def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
                         objective = objective + .3*sum(other)/len(other)
                     if 'logos' in aux:
                         objective = objective + .1*aux['logos']
+            if paired is not None and train:
+                objective=objective+paired.penalty(pair_losses)
+                for key,value in pair_losses.items():
+                    aux_totals['aux_'+key]+=value.detach()*len(t)
+                aux_totals['total_objective']+=objective.detach()*len(t)
             if not torch.isfinite(objective): raise ValueError('nonfinite loss')
             if train:
                 optimizer.zero_grad(set_to_none=True)
