@@ -21,18 +21,18 @@ def main(architectures=None,series=None):
     p.add_argument('--only',choices=jobs,nargs='+',default=jobs)
     p.add_argument('--check-val',action='store_true')
     p.add_argument('--test',action='store_true')
-    if series=='F':
+    if series in ('F','G'):
         p.add_argument('--seed',type=int,choices=(20261220,20261221,20261222),default=20261220)
     args = p.parse_args()
-    if series=='F':
+    if series in ('F','G'):
         FLAGS[FLAGS.index('--seed')+1] = str(args.seed)
         if args.test:
-            p.error('F pilot uses validation only')
+            p.error('Pilot uses validation only')
     if args.test and (args.smoke or args.check_val or len(args.only)!=1):
         p.error('Use --test --only one ID for one frozen model')
     prepared = DATA/'series-d'
-    if series=='F':
-        prepared = Path(os.environ['SLOVO_F_STORE']).resolve()
+    if series in ('F','G'):
+        prepared = Path(os.environ[f'SLOVO_{series}_STORE']).resolve()
     raw = (prepared/'config.json').read_bytes()
     cfg = json.loads(raw)
     assert cfg['series']=='D-v1'
@@ -47,7 +47,7 @@ def main(architectures=None,series=None):
             raise RuntimeError('CUDA unavailable')
         print(torch.cuda.get_device_name(),flush=True)
     dest = DATA/'runs'/(series+'_smoke' if args.smoke else series)
-    if series=='F':
+    if series in ('F','G'):
         dest = dest/str(args.seed)
     dest.mkdir(parents=True,exist_ok=True)
     with (dest/'.queue.lock').open('a+b') as handle:
@@ -57,7 +57,11 @@ def main(architectures=None,series=None):
         for job in args.only:
             env = dict(os.environ,SLOVO_D="D6" if architectures else job,SLOVO_SPLIT='v2',PYTHONIOENCODING='utf-8')
             env.pop('SLOVO_F',None)
+            env.pop('SLOVO_G',None)
             extra = b''
+            if series=='G':
+                env['SLOVO_G'] = job
+                extra = job.encode()
             if series=='F':
                 env['SLOVO_F'] = job
                 extra = (DATA/'series-f/config.json').read_bytes()+job.encode()

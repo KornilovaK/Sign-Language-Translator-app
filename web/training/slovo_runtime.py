@@ -18,6 +18,8 @@ def config():
         if SERIES_D!='D6':
             raise ValueError('F requires D6')
         extra = (DATA/'series-f/config.json').read_bytes()+SERIES_F.encode()
+    if os.getenv("SLOVO_G"):
+        extra = os.environ["SLOVO_G"].encode()
     return json.loads(raw), hashlib.sha256(raw+SERIES_D.encode()+extra).hexdigest()
 
 class Sequences(Dataset):
@@ -94,16 +96,26 @@ def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
     y,guess,correct5,people,missing=[],[],[],[],[]
     unique_clips=set()
     ids=[]
+    aux_totals=defaultdict(float)
     loss_sum=weighted=denom=0.
     for x,l,t,rows in loader:
         x,t=x.to(device),t.to(device)
         with torch.set_grad_enabled(train):
-            z=model(x,l.to(device))
+            aux = {}
+            if hasattr(model,'supervised'):
+                z,aux = model.supervised(x,l.to(device))
+            else:
+                z=model(x,l.to(device))
             losses=torch.nn.functional.cross_entropy(z,t,reduction='none')
             w=weights[t]
             objective=(losses*w).sum()/w.sum()
             if train and smoothing:
                 objective=torch.nn.functional.cross_entropy(z,t,weight=weights,label_smoothing=smoothing)
+            if aux:
+                for task,value in aux.items():
+                    aux_totals['aux_'+task] += value.detach()*len(t)
+                if train:
+                    objective = objective + .3*sum(aux.values())/len(aux)
             if not torch.isfinite(objective): raise ValueError('nonfinite loss')
             if train:
                 optimizer.zero_grad(set_to_none=True)
@@ -141,6 +153,7 @@ def epoch(model,loader,labels,device,weights,optimizer=None,smoothing=0.):
         weighted_f1=np.average(f1,weights=support),signer_mean_top1=np.mean([np.mean(v) for v in per_person.values()]),
         no_event_precision=precision[bg],no_event_recall=recall[bg],no_event_f1=f1[bg],
         classes=int(active.sum()),samples=len(y))
+    metrics.update({k:v.item()/len(y) for k,v in aux_totals.items()})
     if train:
         metrics['unique_clips']=len(unique_clips)
         metrics['unique_signers']=len(per_person)

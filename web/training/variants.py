@@ -66,7 +66,7 @@ class Geometry(nn.Module):
         return torch.cat((to_nose, between, anchored[..., None].float(),
                           paired[..., None].float()), dim=-1)
 
-    def forward(self,x,lengths):
+    def forward(self,x,lengths,return_features=False,return_sequence=False):
         b,t,_=x.shape
         valid=x[...,220:222].bool() & (torch.arange(t,device=x.device)[None,:,None]<lengths[:,None,None])
         h=(x[...,:126]*self.std+self.mean).reshape(b,t,2,21,3)
@@ -92,13 +92,25 @@ class Geometry(nn.Module):
         residual=self.project(features.clamp(-10,10)).masked_fill(~valid[...,None],0)
         if self.relations:
             residual = residual + self.context(self.distances(x, valid).clamp_max(10))
-        return self.model(torch.cat([x[...,:126]+residual.flatten(-2),x[...,126:]],-1),lengths)
+        inp = torch.cat([x[...,:126]+residual.flatten(-2),x[...,126:]],-1)
+        if return_sequence:
+            return self.model(inp,lengths,return_sequence=True)
+        if return_features:
+            return self.model(inp,lengths,return_features=True)
+        return self.model(inp,lengths)
 
 
 def build_model(name,classes,geometry=False,dropout=None,relations=False):
     from architectures.slovo_models import MODELS
     from preprocessing.slovo_data import OUT, SERIES_D
     from training.series_e import MODELS as E_MODELS
+    if name.startswith('G'):
+        import os
+        from architectures.multitask import MultiTask
+        if os.getenv('SLOVO_G')!=name or SERIES_D!='D6' or not geometry or not relations:
+            raise ValueError('Use run_g.py')
+        with np.load(OUT/'stats.npz') as stats:
+            return MultiTask(classes,stats['mean'],stats['std'],name)
     if name.startswith('F'):
         import os
         from training.series_f import MODELS as F_MODELS

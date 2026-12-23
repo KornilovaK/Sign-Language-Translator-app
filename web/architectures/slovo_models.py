@@ -48,12 +48,16 @@ class TCN(nn.Module):
             nn.Dropout(0.3), nn.Linear(256, classes),
         )
 
-    def forward(self, x, lengths):
+    def forward(self, x, lengths, return_features=False, return_sequence=False):
         mask = (torch.arange(x.shape[1], device=x.device)[None, :] < lengths[:, None]).unsqueeze(-1)
         x = self.input(x).masked_fill(~mask, 0)
         for block in self.blocks:
             x = block(x, mask)
-        return self.head(temporal_pool(self.norm(x).masked_fill(~mask, 0), lengths))
+        encoded = self.norm(x).masked_fill(~mask, 0)
+        if return_sequence:
+            return encoded
+        pooled = temporal_pool(encoded, lengths)
+        return pooled if return_features else self.head(pooled)
 
 
 MODELS = {"cnn": Net, "tcn": TCN, "stgcn": STGCN}

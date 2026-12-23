@@ -20,6 +20,10 @@ if SERIES_D:
     OUT = DATA/'series-d'
     if os.getenv('SLOVO_F') and os.getenv('SLOVO_F_STORE'):
         OUT = Path(os.environ['SLOVO_F_STORE']).resolve()
+    if os.getenv('SLOVO_G') and os.getenv('SLOVO_G_STORE'):
+        OUT = Path(os.environ['SLOVO_G_STORE']).resolve()
+    if os.getenv('SLOVO_SSL_STORE'):
+        OUT = Path(os.environ['SLOVO_SSL_STORE']).resolve()
 PARTS = ('train','val','test')
 MERGE = {'веселый':'весёлый','желтый':'жёлтый'}
 

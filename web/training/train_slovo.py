@@ -35,6 +35,7 @@ def signer_sampler(dataset, alpha, seed):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--run',default=None)
+    parser.add_argument('--init-encoder')
     parser.add_argument('--epochs',type=int,default=40)
     parser.add_argument('--batch',type=int,default=32)
     parser.add_argument('--threads',type=int,default=2)
@@ -45,7 +46,7 @@ def main():
     parser.add_argument('--alpha',type=float,default=0.,
                         help='Signer balancing: 0 shuffles once, 1 samples signers uniformly')
     parser.add_argument('--smoke',action='store_true')
-    parser.add_argument('--model',choices=tuple(MODELS)+tuple(E_MODELS)+tuple([os.environ['SLOVO_F']] if os.getenv('SLOVO_F') else []),default='cnn')
+    parser.add_argument('--model',choices=tuple(MODELS)+tuple(E_MODELS)+tuple(os.environ[k] for k in ('SLOVO_F','SLOVO_G') if os.getenv(k)),default='cnn')
     parser.add_argument('--dynamic',action='store_true')
     parser.add_argument('--geometry',action='store_true')
     parser.add_argument('--smoothing',type=float,default=0.)
@@ -81,6 +82,16 @@ def main():
     path.mkdir(parents=True,exist_ok=False)
     (path/'settings.json').write_text(json.dumps(vars(args),indent=2))
     model=build_model(args.model,len(labels),args.geometry,args.dropout,args.relations).to(args.device)
+    if args.init_encoder:
+        checkpoint = torch.load(args.init_encoder,weights_only=True,map_location='cpu')
+        if (checkpoint['digest']!=digest or checkpoint['pilot']!=args.smoke or
+            args.model!='tcn' or not args.geometry or not args.relations or SERIES_D!='D6'):
+            raise ValueError('Incompatible SSL checkpoint')
+        expected = {k for k in model.state_dict() if not k.startswith('model.head.')}
+        if set(checkpoint['encoder'])!=expected:
+            raise ValueError('Unexpected SSL keys')
+        model.load_state_dict(checkpoint['encoder'],strict=False)
+        print('Loaded encoder',checkpoint['mode'],checkpoint['epoch'],flush=True)
     env=dict(python=platform.python_version(),os=platform.platform(),torch=torch.__version__,
              numpy=np.__version__,cuda=torch.version.cuda,cudnn=torch.backends.cudnn.version(),
              device=torch.cuda.get_device_name() if args.device.startswith('cuda') else 'cpu',
